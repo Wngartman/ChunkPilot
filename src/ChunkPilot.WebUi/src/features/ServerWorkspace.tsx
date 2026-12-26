@@ -132,10 +132,12 @@ export function ServerWorkspace({ serverId, onOpenHelp = () => undefined }: { se
       .catch(() => { if (active) setDeleteOpen(false); });
     return () => { active = false; };
   }, [deleteOpen, deletePreflight, server?.id]);
+  const packIdentity = server.modpack && installedPackIdentity(server.modpack);
+  const packLabel = packIdentity && (packIdentity.name === server.name ? packIdentity.release : packIdentity.name);
   return <div className={styles.workspace} data-console={tab === 'console' || undefined}>
     <section className={styles.hero}>
       <div className={styles.heroInner}><div className={styles.heroTop}>
-        <div className={styles.identity}><div className={styles.serverIcon}>{server.iconUrl ? <img src={server.iconUrl} alt="" aria-hidden="true" /> : <ServerIcon size={22} />}</div><div><h1>{server.name}</h1><div className={styles.meta}><StatusBadge tone={tone(server)}>{server.state}</StatusBadge><span><Box size={13} />{server.ecosystem}</span>{server.modpack && <span><Archive size={13} />{installedPackIdentity(server.modpack).name} · {installedPackIdentity(server.modpack).release}</span>}<span><Code2 size={13} />Minecraft {server.minecraftVersion}{server.loaderVersion ? ` · ${server.loaderVersion}` : ''}</span><span><Users size={13} />{server.playersOnline == null ? 'Players unavailable' : `${server.playersOnline}${server.playersMaximum == null ? '' : ` / ${server.playersMaximum}`} online`}</span><span><Wifi size={13} />{connectionChoice(server).badge}</span></div></div></div>
+        <div className={styles.identity}><div className={styles.serverIcon}>{server.iconUrl ? <img src={server.iconUrl} alt="" aria-hidden="true" /> : <ServerIcon size={22} />}</div><div><h1 title={server.name}>{server.name}</h1><div className={styles.meta}><StatusBadge tone={tone(server)}>{server.state}</StatusBadge><span><Box size={13} />{server.ecosystem}</span>{packLabel && tab !== 'content' && <span title={packLabel}><Archive size={13} /><span className={styles.packLabel}>{packLabel}</span></span>}<span><Code2 size={13} />Minecraft {server.minecraftVersion}{server.loaderVersion ? ` · ${server.loaderVersion}` : ''}</span><span><Users size={13} />{server.playersOnline == null ? 'Players unavailable' : `${server.playersOnline}${server.playersMaximum == null ? '' : ` / ${server.playersMaximum}`} online`}</span><span><Wifi size={13} />{connectionChoice(server).badge}</span></div></div></div>
         <div className={styles.actions}><Button icon={<Share2 size={14} />} onClick={() => setShareOpen(true)}>Share</Button><Button disabled={lifecycle.pending} variant={lifecycle.destructive ? 'danger' : 'primary'} icon={lifecycle.destructive ? <Square size={12} /> : <Play size={13} />} onClick={runLifecycle}>{lifecycle.label}</Button><ActionMenu label={`More actions for ${server.name}`} trigger={<MoreHorizontal size={17} />} open={menuOpen} onOpenChange={next => next ? runMeasuredNavigation('server-actions-menu', () => setMenuOpen(true)) : setMenuOpen(false)} items={[
           ...(isRunning ? [{ label: 'Restart server', icon: <RotateCw size={15} />, onSelect: () => void command('servers.restart', { serverId: server.id }) }] : []),
           { label: 'Open server folder', icon: <FolderOpen size={15} />, onSelect: () => void command('servers.openFolder', { serverId: server.id }) },
@@ -466,7 +468,11 @@ function ConsolePage({ server }: { server: ServerSummary }) {
       // The store displays the bridge error. Keep the draft available for correction.
     }
   };
-  return <section className={styles.consolePage}><div className={styles.consoleToolbar}><SearchInput value={search} onChange={event => setSearch(event.target.value)} placeholder="Search console" aria-label="Search console" /><StatusBadge tone={server.state === 'Running' ? 'success' : 'neutral'}>{server.state}</StatusBadge><span /><label className={styles.wrapToggle}><input type="checkbox" checked={wrap} onChange={event => setWrap(event.target.checked)} />Wrap long lines</label><Button variant="subtle" aria-label={follow ? 'Pause following console' : 'Resume following console'} aria-pressed={follow} onClick={toggleFollow}>{follow ? 'Following' : 'Paused'}</Button></div><div className={styles.consoleViewport} data-wrap={wrap} ref={parentRef} role="region" aria-label="Console output" tabIndex={0} onPointerDown={event => { if (event.button === 0) pauseForUser(); }} onScroll={event => observeScroll(event.currentTarget)} onWheel={event => { if (event.deltaY < 0) pauseForUser(); }} onKeyDown={event => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key) || event.key === ' ' && event.shiftKey) pauseForUser(); }} onTouchStart={event => { touchY.current = event.touches[0]?.clientY ?? null; }} onTouchMove={event => { const next = event.touches[0]?.clientY; if (next != null && touchY.current != null && next > touchY.current) pauseForUser(); touchY.current = next ?? null; }} onTouchEnd={() => { touchY.current = null; }}><div style={{ height: totalSize, position: 'relative' }}>{virtual.getVirtualItems().map(row => { const line = lines[row.index]; const level = line.stream.toUpperCase(); return <div key={line.sequence} ref={wrap ? measureRow : undefined} data-index={row.index} data-wrap={wrap} className={styles.consoleLine} style={{ ...(wrap ? {} : { height: row.size }), transform: `translateY(${row.start}px)` }}><span className={styles.consoleTime}>{new Date(line.timestamp).toLocaleTimeString()}</span><span className={styles.consoleLevel} data-level={level}>{level}</span><span className={styles.consoleText}>{line.text}</span></div>; })}</div></div>
+  return <section className={styles.consolePage}><div className={styles.consoleToolbar}><SearchInput value={search} onChange={event => setSearch(event.target.value)} placeholder="Search console" aria-label="Search console" /><StatusBadge tone={server.state === 'Running' ? 'success' : 'neutral'}>{server.state}</StatusBadge><span /><label className={styles.wrapToggle}><input type="checkbox" checked={wrap} onChange={event => setWrap(event.target.checked)} />Wrap long lines</label><Button variant="subtle" aria-label={follow ? 'Pause following console' : 'Resume following console'} aria-pressed={follow} onClick={toggleFollow}>{follow ? 'Following' : 'Paused'}</Button></div><div className={styles.consoleViewport} data-wrap={wrap} ref={parentRef} role="region" aria-label="Console output" tabIndex={0} onPointerDown={event => { if (event.button === 0) pauseForUser(); }} onScroll={event => observeScroll(event.currentTarget)} onWheel={event => { if (event.deltaY < 0) pauseForUser(); }} onKeyDown={event => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key) || event.key === ' ' && event.shiftKey) pauseForUser(); }} onTouchStart={event => { touchY.current = event.touches[0]?.clientY ?? null; }} onTouchMove={event => { const next = event.touches[0]?.clientY; if (next != null && touchY.current != null && next > touchY.current) pauseForUser(); touchY.current = next ?? null; }} onTouchEnd={() => { touchY.current = null; }}>
+      {!lines.length && <div className={styles.consoleEmpty} role="status">
+        {search ? <>No matching console lines<Button variant="subtle" onClick={() => setSearch('')}>Clear search</Button></> : 'No console output yet'}
+      </div>}
+      <div style={{ height: totalSize, position: 'relative' }}>{virtual.getVirtualItems().map(row => { const line = lines[row.index]; const level = line.stream.toUpperCase(); return <div key={line.sequence} ref={wrap ? measureRow : undefined} data-index={row.index} data-wrap={wrap} className={styles.consoleLine} style={{ ...(wrap ? {} : { height: row.size }), transform: `translateY(${row.start}px)` }}><span className={styles.consoleTime}>{new Date(line.timestamp).toLocaleTimeString()}</span><span className={styles.consoleLevel} data-level={level}>{level}</span><span className={styles.consoleText}>{line.text}</span></div>; })}</div></div>
     <form className={styles.commandBar} onSubmit={event => { event.preventDefault(); void send(); }}>
       <TextInput value={entry} onChange={event => setEntry(event.target.value)} placeholder={server.state === 'Running' ? 'Enter a server command' : 'Start the server to send commands'} disabled={server.state !== 'Running'} aria-label="Server command" />
       <Button variant="primary" icon={<Send size={14} />} disabled={sending || server.state !== 'Running' || !entry.trim()}>Send</Button>
@@ -493,7 +499,13 @@ function PlayersPage({ server }: { server: ServerSummary }) {
     !busy.has('players.moderate') && !busy.has('players.addAllowlist');
   const moderate = (playerName: string, action: string) => void command('players.moderate', { serverId: server.id, playerName, action });
   const setWhitelist = (enabled: boolean) => void command('players.setWhitelist', { serverId: server.id, enabled });
-  const addAllowlist = () => { const playerName = newPlayer.trim(); if (!playerName) return; void command('players.addAllowlist', { serverId: server.id, playerName }).then(() => setNewPlayer('')); };
+  const addAllowlist = () => {
+    const playerName = newPlayer.trim();
+    if (!canModerate || !access?.supportsAllowlist || !playerName) return;
+    void command('players.addAllowlist', { serverId: server.id, playerName })
+      .then(() => setNewPlayer(current => current === newPlayer ? '' : current))
+      .catch(() => { /* The store displays the failure. Keep the name for retry. */ });
+  };
   const confirm = (player: string, action: string, label: string, detail: string) => setPending({ player, action, label, detail });
   const evidence = server.playerStatus?.detail ?? 'ChunkPilot has not received player-status evidence for this server yet.';
   const emptyTitle = snapshot.players.length ? 'No matching players' : server.playersOnline === 0 && server.playerStatus?.exact ? 'No players are online or known yet' : 'Player information unavailable';
@@ -608,11 +620,15 @@ function ModpackPage({ server }: { server: ServerSummary }) {
     update.targetVersionId && update.targetVersionId !== pack?.versionId);
   const versionBusy = ['versions.check', 'versions.install', 'versions.rollback', 'versions.cancel'].some(method => busy.has(method));
   if (!pack || !identity || !update?.sourceLinked || !updatePresentation)
-    return <section className={styles.panel}><EmptyState title="Pack identity unavailable" detail="ChunkPilot has not established an exact provider project and release for this server. Pack-level updates are disabled until identity is proven." /></section>;
+    return <section className={styles.panel}><EmptyState title="Pack details unavailable" detail="Updates are disabled until the installed release can be identified." /></section>;
+  const release = update.installedVersionName?.trim() || identity.release;
   return <div className={styles.modpackPage}>
     <section className={styles.modpackOverview}>
       <header className={styles.modpackHeader}>
-        <div className={styles.modpackIdentity}><span aria-hidden="true"><Archive size={20} /></span><div><small>Installed modpack</small><strong>{identity.name}</strong><p>{identity.provider} · {update.installedVersionName?.trim() || identity.release}</p></div></div>
+        <div className={styles.modpackIdentity}>
+          <span aria-hidden="true"><Archive size={22} /></span>
+          <div><small>{identity.provider}</small><h2>{identity.name}</h2></div>
+        </div>
         <div className={`${page.actions} ${styles.modpackActions}`}>
           {providerUpdates && update.cancellable && <Button variant="subtle" disabled={busy.has('versions.cancel')} onClick={() => void command('versions.cancel', { serverId: server.id })}>Cancel safely</Button>}
           {canInstallUpdate && <Button variant="primary" disabled={versionBusy} onClick={() => setShowInstall(true)}>Install pack {update.latestVersionName ?? 'update'}</Button>}
@@ -620,31 +636,69 @@ function ModpackPage({ server }: { server: ServerSummary }) {
         </div>
       </header>
       <div className={styles.modpackFacts}>
-        <div><span>Pack release</span><strong>{update.installedVersionName?.trim() || identity.release}</strong><small>{update.releaseChannel || 'Release channel unavailable'}</small></div>
-        <div><span>Minecraft</span><strong>{update.minecraftVersion || server.minecraftVersion}</strong><small>Exact pack requirement</small></div>
-        <div><span>Loader</span><strong>{update.loader || server.ecosystem}{update.loaderVersion ? ` ${update.loaderVersion}` : ''}</strong><small>Server runtime platform</small></div>
+        <div><span>Installed release</span><strong>{release}</strong></div>
+        <div><span>Minecraft</span><strong>{update.minecraftVersion || server.minecraftVersion}</strong></div>
+        <div><span>Loader</span><strong>{[update.loader || server.ecosystem, update.loaderVersion || server.loaderVersion].filter(Boolean).join(' ')}</strong></div>
       </div>
       <div className={styles.modpackUpdate} data-tone={updatePresentation.tone}>
-        <div><StatusBadge tone={updatePresentation.tone}>{providerUpdates ? update.status : 'Local pack'}</StatusBadge><span><strong>{updatePresentation.detail}</strong><small>{providerUpdates ? update.checkedAt ? `Last checked ${new Date(update.checkedAt).toLocaleString()}` : 'No provider check has completed yet.' : 'The inspected archive remains the installed baseline until an exact project release is linked.'}</small>{providerUpdates && !identity.labelsAvailable && <small>Exact installed IDs are retained. Check pack release to refresh the upstream name and release label; your server name is separate.</small>}</span></div>
+        <div>
+          <StatusBadge tone={updatePresentation.tone}>{providerUpdates ? update.status : 'Local pack'}</StatusBadge>
+          <span>
+            <strong>{updatePresentation.detail}</strong>
+            {providerUpdates && update.checkedAt && <small>Last checked {new Date(update.checkedAt).toLocaleString()}</small>}
+            {providerUpdates && !identity.labelsAvailable && <small>Check the release to refresh missing names.</small>}
+          </span>
+        </div>
         {update.operationPercent != null && <div className={styles.updateProgress} aria-label={`Pack update progress ${update.operationPercent.toFixed(0)} percent`}><i><b style={{ width: `${Math.max(0, Math.min(100, update.operationPercent))}%` }} /></i><span>{update.operationStep || update.operationState} · {update.operationPercent.toFixed(0)}%</span>{update.operationDetail && update.operationDetail !== update.operationStep && <small>{update.operationDetail}</small>}</div>}
       </div>
       <UpdateInstallDialog open={showInstall} onClose={() => setShowInstall(false)} server={server} update={update} />
       {migrationReview && <MigrationReviewDialog key={migrationReview.reviewOperationId} open={dismissedReviewId !== migrationReview.reviewOperationId} onClose={() => setDismissedReviewId(migrationReview.reviewOperationId)} server={server} review={migrationReview} />}
     </section>
-    <section className={styles.packEvidence}>
-      <header><div><strong>Verified pack identity</strong><p>These exact identifiers bind updates and recovery history to this installed release.</p></div><StatusBadge tone="info">Exact release linked</StatusBadge></header>
-      <div className={styles.packEvidenceBody}>
-        <dl className={styles.packEvidenceGrid}><div><dt>Provider</dt><dd>{identity.provider}</dd></div><div><dt>Project</dt><dd>{identity.name}</dd></div><div><dt>Update model</dt><dd>Whole pack release</dd></div><div><dt>Project ID</dt><dd><code>{pack.projectId}</code></dd></div><div><dt>Release ID</dt><dd><code>{pack.versionId}</code></dd></div></dl>
-        <div className={styles.packRules}><div><strong>Updates stay pack-aware</strong><p>ChunkPilot compares exact provider releases. It will never update constituent mods independently or split the pack from its tested release.</p></div><div><strong>User files stay user-owned</strong><p>Files added outside the pack remain yours. Changed pack-managed files are reviewed during update migration rather than silently overwritten.</p></div></div>
-      </div>
-      <footer className={styles.packDestinations}><span><strong>Versions</strong> contains verified recovery snapshots and rollback history.</span><span>Installed mods are listed below. Updates remain whole-pack only.</span></footer>
-    </section>
-    <details className={styles.packInventory} onToggle={event => setShowInventory(event.currentTarget.open)}>
+    <details className={styles.packSection} onToggle={event => setShowInventory(event.currentTarget.open)}>
       <summary>Installed mods · {snapshot.plugins.length}</summary>
-      <p>Read-only JAR inventory. Individual mod updates are disabled for this pack. Per-file pack ownership is not available in this view.</p>
-      {showInventory && (snapshot.plugins.length ? <InstalledAddonInventory items={snapshot.plugins} kind="mods" /> : <p>No mod inventory has been reported.</p>)}
+      {showInventory && <InstalledPackMods items={snapshot.plugins} />}
+    </details>
+    <details className={styles.packSection}>
+      <summary>{providerUpdates ? 'Release details' : 'Archive details'}</summary>
+      <dl className={styles.packDetails}>
+        {providerUpdates && update.releaseChannel && <div><dt>Channel</dt><dd>{update.releaseChannel}</dd></div>}
+        {providerUpdates && <div><dt>Updates</dt><dd>Whole pack release</dd></div>}
+        <div><dt>{providerUpdates ? 'Project ID' : 'Archive name'}</dt><dd><code>{pack.projectId}</code></dd></div>
+        <div><dt>{providerUpdates ? 'Release ID' : 'Archive ID'}</dt><dd><code>{pack.versionId}</code></dd></div>
+      </dl>
+      {providerUpdates && <p>Mods update together with the pack. Review local changes before installing. Recovery snapshots are in Versions.</p>}
     </details>
   </div>;
+}
+
+const modsPerPage = 50;
+
+function InstalledPackMods({ items }: { items: PluginInventoryEntry[] }) {
+  const [query, setQuery] = useState('');
+  const [pageIndex, setPageIndex] = useState(0);
+  const needle = query.trim().toLowerCase();
+  const results = useMemo(() => needle
+    ? items.filter(item => [item.name, item.fileName, item.version].some(value => value?.toLowerCase().includes(needle)))
+    : items, [items, needle]);
+  if (!items.length) return <p>No installed mods reported.</p>;
+  const lastPage = Math.max(0, Math.ceil(results.length / modsPerPage) - 1);
+  const current = Math.min(pageIndex, lastPage);
+  const start = current * modsPerPage;
+  const end = Math.min(results.length, start + modsPerPage);
+  return <>
+    <p>Read only. Per-file pack ownership is not available.</p>
+    <div className={styles.modSearch}>
+      <SearchInput aria-label="Search installed mods" placeholder="Name, JAR file or version" value={query}
+        onChange={event => { setQuery(event.target.value); setPageIndex(0); }} />
+      <span role="status">{results.length ? `${start + 1}–${end} of ${results.length}` : 'No matches'}</span>
+      {lastPage > 0 && <div>
+        <Button disabled={current === 0} onClick={() => setPageIndex(current - 1)}>Previous</Button>
+        <Button disabled={current === lastPage} onClick={() => setPageIndex(current + 1)}>Next</Button>
+      </div>}
+      {!results.length && <Button onClick={() => { setQuery(''); setPageIndex(0); }}>Clear search</Button>}
+    </div>
+    {results.length > 0 && <InstalledAddonInventory items={results.slice(start, end)} kind="mods" />}
+  </>;
 }
 
 function InstalledAddonInventory({ items, kind, renderActions }: {

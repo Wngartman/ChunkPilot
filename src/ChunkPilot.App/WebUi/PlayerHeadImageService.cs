@@ -1,12 +1,5 @@
 using System.Net.Http;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
-using ImageSharpImage = SixLabors.ImageSharp.Image;
-using ImageSharpPoint = SixLabors.ImageSharp.Point;
-using ImageSharpRectangle = SixLabors.ImageSharp.Rectangle;
-using ImageSharpSize = SixLabors.ImageSharp.Size;
+using ChunkPilot.Infrastructure;
 
 namespace ChunkPilot.App.WebUi;
 
@@ -18,11 +11,13 @@ internal sealed class PlayerHeadImageService : IDisposable
     private readonly HttpClient client;
     private readonly bool ownsClient;
     private readonly object cacheLock = new();
-    private readonly Dictionary<Guid, Task<string?>> cache = [];
+    private readonly TimeProvider clock;
+    private readonly Dictionary<Guid, (Task<string?> Image, long Started)> cache = [];
     private readonly LinkedList<Guid> lru = [];
 
-    internal PlayerHeadImageService(HttpClient? client = null)
+    internal PlayerHeadImageService(HttpClient? client = null, TimeProvider? timeProvider = null)
     {
+        clock = timeProvider ?? TimeProvider.System;
         this.client = client ?? new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
         ownsClient = client is null;
         this.client.DefaultRequestHeaders.UserAgent.ParseAdd("ChunkPilot/1.3 (local Minecraft server manager)");
@@ -35,12 +30,18 @@ internal sealed class PlayerHeadImageService : IDisposable
             if (cache.TryGetValue(uuid, out var cached))
             {
                 lru.Remove(uuid);
-                lru.AddLast(uuid);
-                return cached;
+                // Share requests, but let a later visit recover after a transient offline failure.
+                if (!cached.Image.IsCompleted ||
+                    cached.Image.IsCompletedSuccessfully && cached.Image.Result is not null ||
+                    clock.GetElapsedTime(cached.Started) < TimeSpan.FromMinutes(1))
+                {
+                    lru.AddLast(uuid);
+                    return cached.Image;
+                }
             }
 
             var pending = DownloadAsync(uuid, cancellationToken);
-            cache[uuid] = pending;
+            cache[uuid] = (pending, clock.GetTimestamp());
             lru.AddLast(uuid);
             while (lru.Count > MaximumCachedPlayers)
             {
@@ -74,22 +75,26 @@ internal sealed class PlayerHeadImageService : IDisposable
             if (bytes is null)
                 return null;
 
-            using var skin = ImageSharpImage.Load<Rgba32>(bytes);
-            var unit = skin.Width / 8;
-            if (unit <= 0 || skin.Height < unit * 2 || skin.Width < unit * 6)
+            using var skin = ServerImage.Decode(bytes, 1024, pngOnly: true);
+            if (skin.Width < 8 || skin.Width % 8 != 0 ||
+                (skin.Height != skin.Width && skin.Height != skin.Width / 2))
                 return null;
-            using var face = skin.Clone(context => context.Crop(new ImageSharpRectangle(unit, unit, unit, unit)));
-            using var overlay = skin.Clone(context => context.Crop(new ImageSharpRectangle(unit * 5, unit, unit, unit)));
-            face.Mutate(context => context
-                .DrawImage(overlay, new ImageSharpPoint(0, 0), 1f)
-                .Resize(new ResizeOptions { Size = new ImageSharpSize(32, 32), Sampler = KnownResamplers.NearestNeighbor }));
-            await using var output = new MemoryStream();
-            await face.SaveAsync(output, new PngEncoder(), cancellationToken).ConfigureAwait(false);
-            return $"data:image/png;base64,{Convert.ToBase64String(output.ToArray())}";
+            var unit = skin.Width / 8;
+            using var face = new ServerImage(32, 32);
+            for (var y = 0; y < 32; y++)
+            for (var x = 0; x < 32; x++)
+            {
+                var sx = x * unit / 32;
+                var sy = unit + y * unit / 32;
+                var head = skin[unit + sx, sy];
+                var hat = skin[5 * unit + sx, sy];
+                face[x, y] = ServerImage.Composite(head, hat);
+            }
+            return $"data:image/png;base64,{Convert.ToBase64String(face.EncodePng())}";
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or
                                            System.Text.Json.JsonException or FormatException or IOException or
-                                           ArgumentException or InvalidOperationException or NotSupportedException or UnknownImageFormatException)
+                                           ArgumentException or InvalidOperationException or NotSupportedException or InvalidDataException)
         {
             return null;
         }

@@ -6,7 +6,8 @@ the license files shipped by those packages. The validated SPDX SBOM is publishe
 
 ChunkPilot's runtime dependencies include CommunityToolkit.Mvvm, FluentIcons.Wpf, Microsoft.Data.Sqlite,
 Microsoft.Extensions, Microsoft.Web.WebView2, SQLitePCLRaw, System.Security.Cryptography.ProtectedData,
-SixLabors.ImageSharp, React, React DOM, Zustand, TanStack Virtual, Lucide React, Radix UI, and Inter.
+PhotoSauce.MagicScaler, PhotoSauce.NativeCodecs.Libwebp, React, React DOM, Zustand, TanStack Virtual,
+Lucide React, Radix UI, and Inter.
 Exact versions are pinned in `Directory.Packages.props` and `src/ChunkPilot.WebUi/package-lock.json`.
 
 ## FluentIcons.Wpf 2.1.333

@@ -1,6 +1,6 @@
 using System.Windows.Media.Imaging;
 using ChunkPilot.Core;
-using SixLabors.ImageSharp.PixelFormats;
+using ChunkPilot.Infrastructure;
 
 namespace ChunkPilot.App;
 
@@ -14,9 +14,8 @@ internal static class ServerIconImageLoader
 
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete);
-        using var decoded = SixLabors.ImageSharp.Image.Load<Bgra32>(stream);
-        var pixels = new byte[checked(decoded.Width * decoded.Height * 4)];
-        decoded.CopyPixelDataTo(pixels);
+        using var decoded = ServerImage.Decode(stream);
+        var pixels = decoded.Pixels.ToArray();
         var bitmap = BitmapSource.Create(
             decoded.Width, decoded.Height, 96, 96,
             System.Windows.Media.PixelFormats.Bgra32, null, pixels, decoded.Width * 4);

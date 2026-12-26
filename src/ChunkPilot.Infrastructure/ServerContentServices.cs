@@ -3,10 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ChunkPilot.Core;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.Processing;
 
 namespace ChunkPilot.Infrastructure;
 
@@ -56,30 +52,15 @@ public sealed class ServerIconService
             // caller can move or delete its original immediately after the operation returns.
             using (var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                if (source.Length is <= 0 or > 32 * 1024 * 1024)
-                    throw new InvalidDataException("The source icon is empty or larger than 32 MB.");
-                var decoder = new DecoderOptions { MaxFrames = 1 };
-                var info = await Image.IdentifyAsync(decoder, source, cancellationToken).ConfigureAwait(false);
-                if (info.Width <= 0 || info.Height <= 0 || (long)info.Width * info.Height > 40_000_000)
-                    throw new InvalidDataException("The source icon exceeds the supported image dimensions.");
-                source.Position = 0;
-                using var image = await Image.LoadAsync(decoder, source, cancellationToken).ConfigureAwait(false);
-                var crop = ServerIconPixelCrop.FromNormalized(
-                    image.Width, image.Height, cropX, cropY, cropSize);
-                image.Mutate(context => context
-                    .Crop(new Rectangle(crop.X, crop.Y, crop.Size, crop.Size))
-                    .Resize(new ResizeOptions
-                    {
-                        Size = new Size(64, 64),
-                        Mode = ResizeMode.Stretch,
-                        Sampler = KnownResamplers.NearestNeighbor
-                    }));
-                await image.SaveAsync(temporary, new PngEncoder(), cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                using var image = ServerImage.Decode(source);
+                using var icon = image.CropIcon(cropX, cropY, cropSize);
+                await File.WriteAllBytesAsync(temporary, icon.EncodePng(), cancellationToken).ConfigureAwait(false);
             }
 
-            // Refuse to finalize anything other than the exact Minecraft icon contract.
-            var output = await Image.IdentifyAsync(temporary, cancellationToken).ConfigureAwait(false);
-            if (output is null || output.Width != 64 || output.Height != 64)
+            using var output = ServerImage.Decode(
+                await File.ReadAllBytesAsync(temporary, cancellationToken).ConfigureAwait(false), 64, pngOnly: true);
+            if (output.Width != 64 || output.Height != 64)
                 throw new InvalidDataException("The converted server icon was not a valid 64 x 64 image.");
 
             // Prepare the reusable copy under an unlisted name. It becomes a library record only

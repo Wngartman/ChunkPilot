@@ -33,6 +33,28 @@ function renderWorkspace() {
 }
 
 describe('Minecraft players workspace', () => {
+  it('keeps a new whitelist draft when the previous request finishes and keeps failed names for retry', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    let attempts = 0;
+    useAppStore.setState({ bridge: { ...bridge, request: async <T,>(method: BridgeMethod) => {
+      if (method !== 'players.addAllowlist') return {} as T;
+      if (++attempts === 2) throw new Error('Server busy');
+      await pending;
+      return { accepted: true } as T;
+    } } });
+    renderWorkspace();
+    const name = screen.getByLabelText('Minecraft player name') as HTMLInputElement;
+    fireEvent.change(name, { target: { value: 'PlayerOne' } });
+    fireEvent.submit(name.form!);
+    fireEvent.change(name, { target: { value: 'PlayerTwo' } });
+    await act(async () => { finish(); await pending; });
+    expect(name.value).toBe('PlayerTwo');
+    fireEvent.submit(name.form!);
+    await waitFor(() => expect(useAppStore.getState().error).toBe('Server busy'));
+    expect(name.value).toBe('PlayerTwo');
+  });
+
   it('allows saved access changes only when the native stopped-server capability explicitly permits them', () => {
     const current = structuredClone(fixtures.running);
     current.servers[0].state = 'Stopped';

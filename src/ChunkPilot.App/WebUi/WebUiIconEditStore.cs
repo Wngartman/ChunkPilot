@@ -2,12 +2,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using ChunkPilot.Core;
 using ChunkPilot.Infrastructure;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
-using Image = SixLabors.ImageSharp.Image;
 
 namespace ChunkPilot.App.WebUi;
 
@@ -92,15 +86,9 @@ internal sealed class WebUiIconEditStore
         var current = ReadCurrentIcon(server);
         // The existing Agent encoder can produce different PNG bytes. Compare decoded pixels before
         // associating its exact output with our original, so an outside replacement cannot inherit it.
-        ValidateSource(current);
-        using var actual = Image.Load<Rgba32>(new DecoderOptions { MaxFrames = 1 }, current);
-        using var expected = Image.Load<Rgba32>(new DecoderOptions { MaxFrames = 1 }, prepared.Output);
-        var actualPixels = new byte[64 * 64 * 4];
-        var expectedPixels = new byte[actualPixels.Length];
-        if (actual.Width != 64 || actual.Height != 64) throw new IOException("The saved icon changed before its edit recipe could be recorded.");
-        actual.CopyPixelDataTo(actualPixels);
-        expected.CopyPixelDataTo(expectedPixels);
-        if (!actualPixels.AsSpan().SequenceEqual(expectedPixels))
+        using var actual = ServerImage.Decode(current, 64, pngOnly: true);
+        using var expected = ServerImage.Decode(prepared.Output, 64, pngOnly: true);
+        if (actual.Width != 64 || actual.Height != 64 || !actual.Pixels.SequenceEqual(expected.Pixels))
             throw new IOException("The saved icon changed before its edit recipe could be recorded.");
         var target = RecordPath(server.Id);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -117,22 +105,12 @@ internal sealed class WebUiIconEditStore
 
     internal static byte[] Render(byte[] source, WebUiIconRecipe recipe)
     {
-        ValidateSource(source);
         ValidateRecipe(recipe);
-        using var image = Image.Load<Rgba32>(new DecoderOptions { MaxFrames = 1 }, source);
+        using var image = DecodeSource(source);
         var rotation = ((recipe.Rotation % 360) + 360) % 360;
-        image.Mutate(context => context.Rotate(rotation));
-        var crop = ServerIconPixelCrop.FromNormalized(image.Width, image.Height,
-            (recipe.PanX + 1) / 2, (recipe.PanY + 1) / 2, 1 / recipe.Zoom);
-        image.Mutate(context => context.Crop(new SixLabors.ImageSharp.Rectangle(crop.X, crop.Y, crop.Size, crop.Size))
-            .Brightness((float)recipe.Brightness).Contrast((float)recipe.Contrast).Saturate((float)recipe.Saturation)
-            .Resize(new ResizeOptions { Size = new SixLabors.ImageSharp.Size(64, 64), Mode = SixLabors.ImageSharp.Processing.ResizeMode.Stretch, Sampler = KnownResamplers.NearestNeighbor }));
-        image.Metadata.ExifProfile = null;
-        image.Metadata.IccProfile = null;
-        image.Metadata.XmpProfile = null;
-        using var output = new MemoryStream();
-        image.Save(output, new PngEncoder());
-        return output.ToArray();
+        using var icon = image.CropIcon((recipe.PanX + 1) / 2, (recipe.PanY + 1) / 2, 1 / recipe.Zoom, rotation);
+        icon.AdjustColors(recipe.Brightness, recipe.Contrast, recipe.Saturation);
+        return icon.EncodePng();
     }
 
     private WebUiIconSource Add(ServerDefinition server, byte[] source, WebUiIconRecipe recipe,
@@ -170,14 +148,13 @@ internal sealed class WebUiIconEditStore
 
     private static void ValidateSource(byte[] source)
     {
+        using var image = DecodeSource(source);
+    }
+
+    private static ServerImage DecodeSource(byte[] source)
+    {
         if (source.Length is 0 or > MaximumSourceBytes) throw new InvalidDataException("The bounded icon source is invalid.");
-        using var stream = new MemoryStream(source, writable: false);
-        var format = Image.DetectFormat(stream);
-        if (!string.Equals(format.Name, "PNG", StringComparison.Ordinal)) throw new InvalidDataException("The icon source must be a PNG.");
-        stream.Position = 0;
-        var info = Image.Identify(new DecoderOptions { MaxFrames = 1 }, stream);
-        if (info.Width is <= 0 or > 256 || info.Height is <= 0 or > 256)
-            throw new InvalidDataException("The icon edit source must be bounded to 256 pixels.");
+        return ServerImage.Decode(source, 256, pngOnly: true);
     }
 
     private static void ValidateRecipe(WebUiIconRecipe? recipe)

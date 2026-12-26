@@ -4,8 +4,7 @@ using System.Text.Json.Nodes;
 using ChunkPilot.App.WebUi;
 using ChunkPilot.App;
 using ChunkPilot.Core;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using System.Drawing;
 using Microsoft.Web.WebView2.Core;
 
 namespace ChunkPilot.UnitTests;
@@ -481,16 +480,14 @@ public sealed class WebUiContractTests
         {
             var definition = new ServerDefinition { Id = Guid.NewGuid(), RootPath = root };
             var path = Path.Combine(root, "server-icon.png");
-            using (var red = new Image<Rgba32>(64, 64, Color.Red))
-                red.SaveAsPng(path);
+            File.WriteAllBytes(path, ImageFixture.Encode(64, 64, Color.Red));
             var mapper = new WebUiSnapshotMapper();
 
             var first = mapper.ReadServerIcon(definition);
             Assert.StartsWith("data:image/png;base64,", first, StringComparison.Ordinal);
             Assert.DoesNotContain(root, first, StringComparison.OrdinalIgnoreCase);
 
-            using (var blue = new Image<Rgba32>(64, 64, Color.Blue))
-                blue.SaveAsPng(path);
+            File.WriteAllBytes(path, ImageFixture.Encode(64, 64, Color.Blue));
             mapper.InvalidateServerIcon(definition.Id);
             var second = mapper.ReadServerIcon(definition);
 
@@ -505,24 +502,14 @@ public sealed class WebUiContractTests
     [Fact]
     public void WebUi_icon_payload_accepts_only_a_bounded_64_pixel_image()
     {
-        using var valid = new Image<Rgba32>(64, 64, Color.Purple);
-        using var validStream = new MemoryStream();
-        valid.SaveAsPng(validStream);
-        var encoded = Convert.ToBase64String(validStream.ToArray());
-
-        Assert.Equal((int)validStream.Length, WebUiIconPayload.Decode64Png(encoded).Length);
+        var valid = ImageFixture.Encode(64, 64, Color.Purple);
+        Assert.Equal(valid, WebUiIconPayload.Decode64Png(Convert.ToBase64String(valid)));
         Assert.Throws<InvalidDataException>(() => WebUiIconPayload.Decode64Png("not-base64"));
 
-        using var wrongSize = new Image<Rgba32>(32, 64, Color.Purple);
-        using var wrongStream = new MemoryStream();
-        wrongSize.SaveAsPng(wrongStream);
-        Assert.Throws<InvalidDataException>(() =>
-            WebUiIconPayload.Decode64Png(Convert.ToBase64String(wrongStream.ToArray())));
-
-        using var wrongFormat = new MemoryStream();
-        valid.SaveAsJpeg(wrongFormat);
-        Assert.Throws<InvalidDataException>(() =>
-            WebUiIconPayload.Decode64Png(Convert.ToBase64String(wrongFormat.ToArray())));
+        var wrongSize = ImageFixture.Encode(32, 64, Color.Purple);
+        Assert.Throws<InvalidDataException>(() => WebUiIconPayload.Decode64Png(Convert.ToBase64String(wrongSize)));
+        var wrongFormat = ImageFixture.Encode(64, 64, Color.Purple, new System.Windows.Media.Imaging.JpegBitmapEncoder());
+        Assert.Throws<InvalidDataException>(() => WebUiIconPayload.Decode64Png(Convert.ToBase64String(wrongFormat)));
     }
 
     [Fact]

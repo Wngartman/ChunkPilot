@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
 using ChunkPilot.Core;
 using ChunkPilot.Infrastructure;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using System.Drawing;
 
 namespace ChunkPilot.UnitTests;
 
@@ -21,8 +20,7 @@ public sealed class ServerIconIdentitySafetyTests : IDisposable
         server = new ServerDefinition { RootPath = Path.Combine(root, "server") };
         Directory.CreateDirectory(server.RootPath);
         source = Path.Combine(root, "source.png");
-        using var image = new Image<Rgba32>(64, 64, new Rgba32(30, 60, 90));
-        image.SaveAsPng(source);
+        File.WriteAllBytes(source, ImageFixture.Encode(64, 64, Color.FromArgb(30, 60, 90)));
     }
 
     [Fact]
@@ -60,8 +58,8 @@ public sealed class ServerIconIdentitySafetyTests : IDisposable
         var second = new ServerIconService(paths, locks);
         var outcomes = await Task.WhenAll(AttemptAsync(first), AttemptAsync(second));
         Assert.Single(outcomes, result => result);
-        using var actual = Image.Load(Target);
-        Assert.Equal(64, actual.Width);
+        var actual = ImageFixture.Read(await File.ReadAllBytesAsync(Target)).Frames[0];
+        Assert.Equal(64, actual.PixelWidth);
         Assert.False(Directory.Exists(paths.Recovery));
 
         async Task<bool> AttemptAsync(ServerIconService service)

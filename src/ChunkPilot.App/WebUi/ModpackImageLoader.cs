@@ -2,12 +2,6 @@ using System.Net.Http;
 using System.Globalization;
 using ChunkPilot.Core;
 using ChunkPilot.Infrastructure;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
-using ImageSharpImage = SixLabors.ImageSharp.Image;
-using ImageSharpResizeMode = SixLabors.ImageSharp.Processing.ResizeMode;
-using ImageSharpSize = SixLabors.ImageSharp.Size;
 
 namespace ChunkPilot.App.WebUi;
 
@@ -190,28 +184,10 @@ internal sealed class ModpackImageLoader : IDisposable
             }
 
             raw.Position = 0;
-            var decodeOptions = new SixLabors.ImageSharp.Formats.DecoderOptions { MaxFrames = 1 };
-            var info = await ImageSharpImage.IdentifyAsync(decodeOptions, raw, cancellationToken).ConfigureAwait(false)
-                ?? throw new InvalidDataException("The provider image could not be decoded.");
-            if (info.Width is <= 0 or > MaximumDimension || info.Height is <= 0 or > MaximumDimension ||
-                (long)info.Width * info.Height > MaximumDecodedPixels)
-                throw new InvalidDataException("The provider image dimensions exceed ChunkPilot's safe preview limit.");
-
-            raw.Position = 0;
-            using var image = await ImageSharpImage.LoadAsync<Rgba32>(
-                decodeOptions, raw, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            image.Mutate(context => context.Resize(new ResizeOptions
-            {
-                Size = new ImageSharpSize(160, 160),
-                Mode = ImageSharpResizeMode.Max,
-                Sampler = KnownResamplers.Lanczos3
-            }));
+            using var image = ServerImage.Decode(raw, MaximumDimension, MaximumDecodedPixels, thumbnail: 160, catalog: true);
             cancellationToken.ThrowIfCancellationRequested();
-            using var encoded = new MemoryStream();
-            await image.SaveAsync(encoded, new PngEncoder(), cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            var dataUrl = $"data:image/png;base64,{Convert.ToBase64String(encoded.ToArray())}";
+            var dataUrl = $"data:image/png;base64,{Convert.ToBase64String(image.EncodePng())}";
 
             lock (stateGate)
             {

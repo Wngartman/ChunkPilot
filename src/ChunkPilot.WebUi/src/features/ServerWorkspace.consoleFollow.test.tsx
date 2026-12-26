@@ -31,6 +31,18 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+it('distinguishes an empty console from an empty search and can clear the filter', () => {
+  const snapshot = structuredClone(fixtures.running);
+  snapshot.console = [];
+  useAppStore.setState({ snapshot });
+  render(<NavigationGuardProvider><ServerWorkspace serverId={snapshot.servers[0].id} /></NavigationGuardProvider>);
+  expect(screen.getByText('No console output yet')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Search console'), { target: { value: 'missing' } });
+  expect(screen.getByText('No matching console lines')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+  expect(screen.getByText('No console output yet')).toBeTruthy();
+});
+
 it('keeps a rejected command and never clears the next draft when a send finishes', async () => {
   const serverId = useAppStore.getState().snapshot!.servers[0].id;
   let finish!: () => void;

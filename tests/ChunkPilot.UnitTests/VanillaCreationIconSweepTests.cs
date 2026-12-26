@@ -1,9 +1,7 @@
 using ChunkPilot.App;
 using ChunkPilot.Core;
 using ChunkPilot.Infrastructure;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
+using System.Drawing;
 
 namespace ChunkPilot.UnitTests;
 
@@ -29,12 +27,12 @@ public sealed class VanillaCreationIconSweepTests : IDisposable
             var source = await WriteImageAsync(name + ".webp", colour, 150, 90);
             var installed = await service.ConvertAndInstallAsync(server, source, 0.5, 0.5, 0.75);
 
-            using var output = await Image.LoadAsync<Rgba32>(installed);
-            Assert.Equal(64, output.Width);
-            Assert.Equal(64, output.Height);
-            Assert.Equal(colour.ToPixel<Rgba32>(), output[32, 32]);
+            var output = ImageFixture.Read(await File.ReadAllBytesAsync(installed)).Frames[0];
+            Assert.Equal(64, output.PixelWidth);
+            Assert.Equal(64, output.PixelHeight);
+            Assert.Equal(colour.ToArgb(), ImageFixture.Pixel(output, 32, 32).ToArgb());
 
-            // Neither ImageSharp nor the WPF preview may retain the original source.
+            // The decoder and WPF preview must release the original source.
             File.Move(source, source + ".moved");
         }
 
@@ -87,8 +85,8 @@ public sealed class VanillaCreationIconSweepTests : IDisposable
                 new ServerDefinition { Id = Guid.NewGuid(), RootPath = serverRoot }, source));
         }
 
-        using var unchanged = await Image.LoadAsync<Rgba32>(target);
-        Assert.Equal(Color.Red.ToPixel<Rgba32>(), unchanged[32, 32]);
+        var unchanged = ImageFixture.Read(await File.ReadAllBytesAsync(target)).Frames[0];
+        Assert.Equal(Color.Red.ToArgb(), ImageFixture.Pixel(unchanged, 32, 32).ToArgb());
         Assert.Empty(service.ListLibrary());
         Assert.Empty(Directory.EnumerateFiles(serverRoot, ".server-icon.*.tmp"));
         Assert.Empty(Directory.EnumerateFiles(paths.ServerIcons, ".icon-*.tmp"));
@@ -109,8 +107,7 @@ public sealed class VanillaCreationIconSweepTests : IDisposable
     {
         var path = Path.Combine(root, relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var image = new Image<Rgba32>(width, height, colour.ToPixel<Rgba32>());
-        await image.SaveAsync(path, new PngEncoder());
+        await File.WriteAllBytesAsync(path, ImageFixture.Encode(width, height, colour));
         return path;
     }
 

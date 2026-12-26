@@ -10,13 +10,6 @@ using ChunkPilot.App.CreateServerLive;
 using ChunkPilot.Core;
 using ChunkPilot.Infrastructure;
 using Microsoft.Web.WebView2.Core;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
-using ImageSharpImage = SixLabors.ImageSharp.Image;
-using ImageSharpResizeMode = SixLabors.ImageSharp.Processing.ResizeMode;
-using ImageSharpSize = SixLabors.ImageSharp.Size;
 
 namespace ChunkPilot.App.WebUi;
 
@@ -3217,28 +3210,14 @@ public partial class WebUiWindow : Window
 
         await using var source = new FileStream(dialog.FileName, FileMode.Open, FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var info = await ImageSharpImage.IdentifyAsync(source).ConfigureAwait(true)
-            ?? throw new InvalidDataException("The selected file did not contain a readable image.");
-        if (info.Width <= 0 || info.Height <= 0 || (long)info.Width * info.Height > 40_000_000)
-            throw new InvalidDataException("Choose an image with fewer than 40 million pixels.");
-        source.Position = 0;
-        using var image = await ImageSharpImage.LoadAsync<Rgba32>(new SixLabors.ImageSharp.Formats.DecoderOptions { MaxFrames = 1 }, source).ConfigureAwait(true);
-        image.Mutate(context =>
+        var preview = await Task.Run(() =>
         {
-            context.AutoOrient();
-            if (image.Width > 256 || image.Height > 256)
-                context.Resize(new ResizeOptions
-                {
-                    Size = new ImageSharpSize(256, 256),
-                    Mode = ImageSharpResizeMode.Max,
-                    Sampler = KnownResamplers.Lanczos3
-                });
-        });
-        await using var preview = new MemoryStream();
-        await image.SaveAsync(preview, new PngEncoder()).ConfigureAwait(true);
+            using var image = ServerImage.Decode(source, thumbnail: 256);
+            return image.EncodePng();
+        }).ConfigureAwait(true);
         if (viewModel.SelectedServer?.Definition.Id != server.Id)
             throw new InvalidOperationException("The selected server changed while the image was opening. The new server was not modified.");
-        return JsonSerializer.SerializeToNode(iconEdits.Select(server, preview.ToArray(), Path.GetFileName(dialog.FileName)), WebUiProtocol.Json)!;
+        return JsonSerializer.SerializeToNode(iconEdits.Select(server, preview, Path.GetFileName(dialog.FileName)), WebUiProtocol.Json)!;
     }
 
     private async Task InstallAppearanceIconAsync(ServerSnapshot server, string base64, string? expectedIconSha256 = null)

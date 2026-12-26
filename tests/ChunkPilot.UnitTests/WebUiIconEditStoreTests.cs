@@ -1,7 +1,6 @@
 using ChunkPilot.App.WebUi;
 using ChunkPilot.Core;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using System.Drawing;
 
 namespace ChunkPilot.UnitTests;
 
@@ -97,11 +96,11 @@ public sealed class WebUiIconEditStoreTests : IDisposable
         var source = Source();
         var output = WebUiIconEditStore.Render(source, new());
         Assert.Equal(output, WebUiIconEditStore.Render(source, new()));
-        using var image = Image.Load<Rgba32>(output);
-        Assert.Equal(64, image.Width);
-        Assert.Equal(64, image.Height);
-        Assert.Equal(0, image[0, 0].A);
-        Assert.Equal(255, image[32, 32].A);
+        var image = ImageFixture.Read(output).Frames[0];
+        Assert.Equal(64, image.PixelWidth);
+        Assert.Equal(64, image.PixelHeight);
+        Assert.Equal(0, ImageFixture.Pixel(image, 0, 0).A);
+        Assert.Equal(255, ImageFixture.Pixel(image, 32, 32).A);
     }
 
     [Fact]
@@ -116,12 +115,9 @@ public sealed class WebUiIconEditStoreTests : IDisposable
 
     private static byte[] Source(int width = 256, int height = 256)
     {
-        using var image = new Image<Rgba32>(width, height);
-        for (var y = height / 4; y < 3 * height / 4; y++)
-            for (var x = width / 4; x < 3 * width / 4; x++) image[x, y] = new((byte)x, (byte)y, 64, 255);
-        using var output = new MemoryStream();
-        image.SaveAsPng(output);
-        return output.ToArray();
+        return ImageFixture.Encode(width, height, (x, y) =>
+            x >= width / 4 && x < 3 * width / 4 && y >= height / 4 && y < 3 * height / 4
+                ? Color.FromArgb(x % 256, y % 256, 64) : Color.FromArgb(0));
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);

@@ -3,14 +3,41 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using ChunkPilot.App.WebUi;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
+using System.Drawing;
 
 namespace ChunkPilot.UnitTests;
 
 public sealed class PlayerHeadImageServiceTests
 {
+    private sealed class TestClock : TimeProvider
+    {
+        public long Seconds { get; set; }
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Seconds;
+    }
+
+    [Fact]
+    public async Task Failed_heads_are_throttled_then_retried_after_network_recovery()
+    {
+        var requests = 0;
+        var clock = new TestClock();
+        using var client = new HttpClient(new DelegateHandler(_ => ++requests switch
+        {
+            1 => throw new HttpRequestException("offline"),
+            2 => Response(Profile("https://textures.minecraft.net/texture/example"), "application/json"),
+            _ => Response(SkinPng(), "image/png")
+        }));
+        using var service = new PlayerHeadImageService(client, clock);
+        var uuid = Guid.NewGuid();
+        Assert.Null(await service.GetDataUrlAsync(uuid));
+        clock.Seconds = 59;
+        Assert.Null(await service.GetDataUrlAsync(uuid));
+        Assert.Equal(1, requests);
+        clock.Seconds = 61;
+        Assert.NotNull(await service.GetDataUrlAsync(uuid));
+        Assert.Equal(3, requests);
+    }
+
     [Fact]
     public async Task Official_skin_is_cropped_to_a_data_url_and_cached_by_uuid()
     {
@@ -65,10 +92,7 @@ public sealed class PlayerHeadImageServiceTests
 
     private static byte[] SkinPng()
     {
-        using var image = new Image<Rgba32>(64, 64, new Rgba32(20, 30, 40, 255));
-        using var output = new MemoryStream();
-        image.Save(output, new PngEncoder());
-        return output.ToArray();
+        return ImageFixture.Encode(64, 64, Color.FromArgb(20, 30, 40));
     }
 
     private static HttpResponseMessage Response(string content, string mediaType) =>

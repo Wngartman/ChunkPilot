@@ -35,8 +35,7 @@ public partial class ServerIconCropWindow : Window
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-                                           or NotSupportedException or InvalidDataException
-                                           or SixLabors.ImageSharp.UnknownImageFormatException)
+                                           or NotSupportedException or InvalidDataException)
         {
             ImageError.Message = exception.Message;
             ImageError.Visibility = Visibility.Visible;
