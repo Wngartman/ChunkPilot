@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Archive, Box, Check, CircleAlert, CircleHelp, CloudOff, Code2, File, Folder, FolderOpen, Globe2, History, MoreHorizontal, Play, RotateCw, Send, Server as ServerIcon, Settings, Share2, ShieldCheck, Square, Terminal, Trash2, Users, Wifi } from '../design-system/Icons';
+import { Archive, Box, Check, CircleAlert, CircleHelp, CloudOff, Code2, File, Folder, FolderOpen, Globe2, History, MoreHorizontal, Play, RotateCw, Send, Server as ServerIcon, Settings, Share2, ShieldCheck, Square, Terminal, Trash2, Users, Wifi, X } from '../design-system/Icons';
 import type { ConnectivitySnapshot, ManagedContentOperation, MigrationResolutionChoice, PlayerEntry, PluginInventoryEntry, PluginInstallPlan, PluginProject, PluginProviderStatus, PluginRelease, ServerDeletionMode, ServerDeletionPreflight, ServerHealthIssue, ServerSummary, TextFileContent, UpdateMigrationReview, UpdateSummary, VersionEntry } from '../bridge/types';
-import { Button, ConfirmDialog, Dialog, EmptyState, PanelTitle, SearchInput, SelectInput, Sparkline, StatusBadge, Switch, TextInput } from '../design-system/Primitives';
+import { Button, IconButton, ConfirmDialog, Dialog, EmptyState, PanelTitle, SearchInput, SelectInput, Sparkline, StatusBadge, Switch, TextInput } from '../design-system/Primitives';
 import { ActionMenu } from '../design-system/ActionMenu';
 import { useAppStore } from '../state/store';
 import { lifecycleAction } from './lifecycle';
@@ -74,7 +74,7 @@ interface LoaderBuildEvidenceCatalog {
   minecraftVersion: string;
   builds: LoaderBuildEvidence[];
 }
-const bytes = (value: number | null) => value == null ? 'Unavailable' : value >= 1024 ** 3 ? `${(value / 1024 ** 3).toFixed(2)} GB` : value >= 1024 ** 2 ? `${(value / 1024 ** 2).toFixed(1)} MB` : `${value.toLocaleString()} B`;
+const bytes = (value: number | null) => value == null ? 'Unavailable' : value >= 1024 ** 3 ? `${(value / 1024 ** 3).toFixed(2)} GB` : value >= 1024 ** 2 ? `${(value / 1024 ** 2).toFixed(1)} MB` : value >= 10 * 1024 ? `${(value / 1024).toFixed(1)} KB` : `${value.toLocaleString()} B`;
 const tone = (server: ServerSummary) => server.state === 'Running' ? 'success' : server.state === 'Crashed' || server.state === 'Unresponsive' ? 'danger' : ['Starting', 'Restarting'].includes(server.state) ? 'info' : ['BackingUp', 'Restoring'].includes(server.state) ? 'warning' : 'neutral';
 const contentLabel = (server: ServerSummary) => server.capabilities.content === 'plugins' ? 'Plugins' : server.capabilities.content === 'mods' ? 'Mods' : server.capabilities.content === 'modpack' ? 'Modpack' : server.capabilities.content === 'datapacks' ? 'Datapacks' : 'Content';
 export const measureConsoleRow = (element: Element): number => Math.max(24, Math.ceil(Math.max(element.getBoundingClientRect().height, (element as HTMLElement).scrollHeight)) + 1);
@@ -103,6 +103,11 @@ export function ServerWorkspace({ serverId, onOpenHelp = () => undefined }: { se
     const timer = window.setTimeout(() => setShowColdOpening(true), 150);
     return () => window.clearTimeout(timer);
   }, [server?.id, scopedSnapshotReady]);
+  const workspace = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const main = workspace.current?.closest('main');
+    if (main) main.scrollTop = 0;
+  }, [server?.id, tab]);
   useEffect(() => { if (server && scopedSnapshotReady) void command('workspace.load', { serverId: server.id, destination: tab }).catch(() => undefined); }, [tab, server?.id, scopedSnapshotReady]);
   if (!server) return null;
   const tabs: { id: Tab; label: string; icon: typeof ServerIcon; enabled: boolean }[] = [
@@ -135,10 +140,10 @@ export function ServerWorkspace({ serverId, onOpenHelp = () => undefined }: { se
   }, [deleteOpen, deletePreflight, server?.id]);
   const packIdentity = server.modpack && installedPackIdentity(server.modpack);
   const packLabel = packIdentity && (packIdentity.name === server.name ? packIdentity.release : packIdentity.name);
-  return <div className={styles.workspace} data-console={tab === 'console' || undefined}>
+  return <div ref={workspace} className={styles.workspace} data-console={tab === 'console' || undefined}>
     <section className={styles.hero}>
       <div className={styles.heroInner}><div className={styles.heroTop}>
-        <div className={styles.identity}><div className={styles.serverIcon}>{server.iconUrl ? <img src={server.iconUrl} alt="" aria-hidden="true" /> : <ServerIcon size={22} />}</div><div><h1 title={server.name}>{server.name}</h1><div className={styles.meta}><StatusBadge tone={tone(server)}>{server.state}</StatusBadge><span><Box size={13} />{server.ecosystem}</span>{packLabel && tab !== 'content' && <span title={packLabel}><Archive size={13} /><span className={styles.packLabel}>{packLabel}</span></span>}<span><Code2 size={13} />Minecraft {server.minecraftVersion}{server.loaderVersion ? ` · ${server.loaderVersion}` : ''}</span><span><Users size={13} />{server.playersOnline == null ? 'Players unavailable' : `${server.playersOnline}${server.playersMaximum == null ? '' : ` / ${server.playersMaximum}`} online`}</span><span><Wifi size={13} />{connectionChoice(server).badge}</span></div></div></div>
+        <div className={styles.identity}><div className={styles.serverIcon}>{server.iconUrl ? <img src={server.iconUrl} alt="" aria-hidden="true" /> : <ServerIcon size={22} />}</div><div><h1 title={server.name}>{server.name}</h1><div className={styles.meta}><StatusBadge tone={tone(server)}>{server.state}</StatusBadge><span><Box size={13} />{server.ecosystem}</span>{packLabel && tab !== 'content' && <span title={packLabel}><Archive size={13} /><span className={styles.packLabel}>{packLabel}</span></span>}<span><Code2 size={13} />Minecraft {server.minecraftVersion}{server.loaderVersion ? ` · ${server.loaderVersion}` : ''}</span>{(tab !== 'overview' && tab !== 'players' && server.playersOnline != null) && <span><Users size={13} />{`${server.playersOnline}${server.playersMaximum == null ? '' : ` / ${server.playersMaximum}`} online`}</span>}{isRunning && tab !== 'overview' && tab !== 'settings' && <span><Wifi size={13} />{connectionChoice(server).badge}</span>}</div></div></div>
         <div className={styles.actions}><Button icon={<Share2 size={14} />} onClick={() => setShareOpen(true)}>Share</Button><Button disabled={lifecycle.pending} variant={lifecycle.destructive ? 'danger' : 'primary'} icon={lifecycle.destructive ? <Square size={12} /> : <Play size={13} />} onClick={runLifecycle}>{lifecycle.label}</Button><ActionMenu label={`More actions for ${server.name}`} trigger={<MoreHorizontal size={17} />} open={menuOpen} onOpenChange={next => next ? runMeasuredNavigation('server-actions-menu', () => setMenuOpen(true)) : setMenuOpen(false)} items={[
           ...(isRunning ? [{ label: 'Restart server', icon: <RotateCw size={15} />, onSelect: () => void command('servers.restart', { serverId: server.id }) }] : []),
           { label: 'Open server folder', icon: <FolderOpen size={15} />, onSelect: () => void command('servers.openFolder', { serverId: server.id }) },
@@ -228,10 +233,10 @@ function DeleteServerDialog({ open, preflight, server, onClose }: {
 function ShareDialog({ open, onClose, server, connectivity, onManage }: {
   open: boolean; onClose: () => void; server: ServerSummary; connectivity: ConnectivitySnapshot | null; onManage: () => void;
 }) {
-  return <Dialog open={open} title={`Share ${server.name}`} wide onClose={onClose} footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" onClick={onManage}>Manage connectivity</Button></>}>
+  return <Dialog open={open} title={`Share ${server.name}`} wide onClose={onClose} footer={<Button variant="primary" onClick={onManage}>Manage connectivity</Button>}>
     {connectivity ? <div className={styles.shareSheet}>
-      <ConnectionSummary server={server} connectivity={connectivity} showAll />
-      <div className={styles.shareFacts}><div><span>Server type</span><strong>{server.ecosystem}</strong></div><div><span>Minecraft version</span><strong>{server.minecraftVersion}</strong></div><div><span>Server state</span><strong>{server.state}</strong></div></div>
+      <ConnectionSummary server={server} connectivity={connectivity} />
+      <p className={styles.shareVersion}>{server.ecosystem} · Minecraft {server.minecraftVersion} · {server.state}</p>
     </div> : <EmptyState title="Connection state unavailable" detail="ChunkPilot has not received authoritative networking state for this server." />}
   </Dialog>;
 }
@@ -325,26 +330,52 @@ const performanceCopy = {
 
 function Overview({ server, onTab, onSettings, onOpenHelp }: { server: ServerSummary; onTab: (tab: Tab) => void; onSettings: (category: string) => void; onOpenHelp: (articleId: string) => void }) {
   const snapshot = useAppStore(state => state.snapshot)!;
-  const command = useAppStore(state => state.command);
+  const empty = server.cpuPercent == null || server.samples.length < 2;
   const performanceState = performanceCopy[server.state];
   const connectivity = snapshot.connectivity?.serverId === server.id ? snapshot.connectivity : null;
   const memoryPercent = server.memoryBytes == null || !server.maximumMemoryBytes ? null : server.memoryBytes / server.maximumMemoryBytes * 100;
   return <>
     <ServerHealthPanel server={server} issues={snapshot.issues.filter(issue => issue.serverId === server.id)} onTab={onTab} onSettings={onSettings} onOpenHelp={onOpenHelp} />
-    <ServerScan key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onOpenHelp} />
-    <div className={styles.overviewWorkbench}>
-      <section className={styles.performanceSurface}><PanelTitle title="Live performance" meta={performanceState.status} /><div className={styles.performance}>{server.cpuPercent == null || server.samples.length < 2 ? <EmptyState title="No performance data" detail={performanceState.detail} /> : <><div className={styles.performanceHead}><strong>{server.cpuPercent.toFixed(1)}%</strong><span>CPU now · {bytes(server.memoryBytes)} memory</span></div><Sparkline values={server.samples.map(sample => sample.cpuPercent)} /><div className={styles.resourceBar}><span>Memory</span><i><b style={{ width: `${Math.min(100, memoryPercent ?? 0)}%` }} /></i><strong>{memoryPercent == null ? 'Unavailable' : `${memoryPercent.toFixed(0)}%`}</strong></div></>}</div></section>
+    <div className={styles.overviewWorkbench} data-empty={empty}>
+      <section className={styles.performanceSurface}>
+        <ServerScan key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onOpenHelp} status={performanceState.status} />
+        {empty ? <div className={styles.performanceIdle}>
+          <strong>No performance data</strong><span>{performanceState.detail}</span>
+        </div> : <div className={styles.performance}><div className={styles.performanceHead}><strong>{server.cpuPercent!.toFixed(1)}%</strong><span>CPU now · {bytes(server.memoryBytes)} memory</span></div><Sparkline values={server.samples.map(sample => sample.cpuPercent)} /><div className={styles.resourceBar}><span>Memory</span><i><b style={{ width: `${Math.min(100, memoryPercent ?? 0)}%` }} /></i><strong>{memoryPercent == null ? 'Unavailable' : `${memoryPercent.toFixed(0)}%`}</strong></div></div>}
+      </section>
       <aside className={styles.statusRail}>
-        <div className={styles.statusItem}><header><Wifi size={15} /><span>Connection</span></header><strong>{server.connection?.serverId === server.id ? ({ computer: 'This computer', home: 'Home network', internet: 'Internet' } as const)[server.connection.audience] : 'Not available'}</strong><p>See How to join for current access.</p></div>
-        <div className={styles.statusItem}><header><Users size={15} /><span>Players</span></header><strong>{server.playersOnline == null ? 'Unknown' : `${server.playersOnline}${server.playersMaximum == null ? '' : ` of ${server.playersMaximum}`} online`}</strong><p>{server.playersOnline == null ? (server.state === 'Stopped' ? 'Live count unavailable while stopped.' : 'No current count reported.') : 'Reported by the server'}</p></div>
-        <div className={styles.statusItem}><header><ShieldCheck size={15} /><span>World protection</span></header><strong>{server.lastBackupAt ? 'Recovery point verified' : 'Backup not confirmed'}</strong><p>{server.lastBackupAt ? new Date(server.lastBackupAt).toLocaleString() : 'Create a backup before risky changes.'}</p></div>
-        <div className={styles.statusItem}><header><History size={15} /><span>Version</span></header><strong>{server.ecosystem} {server.minecraftVersion}</strong><p>{server.loaderVersion ? `Loader ${server.loaderVersion}` : 'Installed version'}</p></div>
+        <button className={styles.statusItem} onClick={() => onSettings('Connectivity')}>
+          <span><Wifi size={15} />Connection</span>
+          <strong>{server.connection?.serverId === server.id ? ({ computer: 'This computer', home: 'Home network', internet: 'Internet' } as const)[server.connection.audience] : 'Not available'}</strong>
+          <span className="sr-only">See How to join for current access.</span>
+        </button>
+        <button className={styles.statusItem} onClick={() => onTab('players')}>
+          <span><Users size={15} />Players</span>
+          <strong>{server.playersOnline == null ? 'Unknown' : `${server.playersOnline}${server.playersMaximum == null ? '' : ` of ${server.playersMaximum}`} online`}</strong>
+          {server.playersOnline == null && <span className="sr-only">{server.state === 'Stopped' ? 'Live count unavailable while stopped.' : 'No current count reported.'}</span>}
+        </button>
+        <button className={styles.statusItem} onClick={() => onTab('backups')}>
+          <span><ShieldCheck size={15} />Last backup</span>
+          <strong>{server.lastBackupAt ? new Date(server.lastBackupAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', hour12: true }) : 'Backup not confirmed'}</strong>
+        </button>
+        <button className={styles.statusItem} onClick={() => onTab('versions')}>
+          <span><History size={15} />Version</span>
+          <strong>{server.ecosystem} {server.minecraftVersion}{server.loaderVersion && ` · ${server.loaderVersion}`}</strong>
+        </button>
       </aside>
     </div>
     <div className={styles.overviewLower}>
-      <section className={styles.panel}><PanelTitle title="Recent console" action={<Button variant="subtle" onClick={() => onTab('console')}>Open console</Button>} /><div className={styles.consolePreview}>{snapshot.console.length ? snapshot.console.slice(-7).map(line => <div key={line.sequence}><span>{new Date(line.timestamp).toLocaleTimeString()} </span>{line.text}</div>) : <p>No console output is available.</p>}</div></section>
       <section className={styles.panel}><PanelTitle title="How to join" /><div className={styles.connectionPanel}><ConnectionSummary server={server} connectivity={connectivity} compact onManage={() => onSettings('Connectivity')} /></div>
         <LocalCheck key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onOpenHelp} onNetwork={() => onSettings('Connectivity')} />
+      </section>
+      <section className={styles.panel}>
+        <PanelTitle title="Recent console" action={<Button variant="subtle" onClick={() => onTab('console')}>Open console</Button>} />
+        <details className={styles.logPreview}>
+          <summary>Show latest messages</summary>
+          <div className={styles.consolePreview}>{snapshot.console.length ? snapshot.console.slice(-7).map(line =>
+            <div key={line.sequence}><span>{new Date(line.timestamp).toLocaleTimeString()} </span>{line.text}</div>
+          ) : <p>No console output is available.</p>}</div>
+        </details>
       </section>
     </div>
   </>;
@@ -364,25 +395,28 @@ function ServerHealthPanel({ server, issues, onTab, onSettings, onOpenHelp }: {
   return <section className={styles.healthIssues} aria-label={`Current issues for ${server.name}`}>
     {(expanded ? active : active.slice(0, 2)).map(issue => {
       const report = issue.issueId.startsWith('crash:') ? server.crashAnalysis : null;
-      return <article key={`${issue.issueId}:${issue.evidenceFingerprint}`} data-severity={issue.severity}>
-        <CircleAlert size={18} aria-hidden="true" />
-        <div>
-          <strong>{issue.title}</strong>
+      return <article key={`${issue.issueId}:${issue.evidenceFingerprint}`} data-heap={report?.code === 'java.memory' || undefined} data-severity={issue.severity}>
+        <div className={styles.issueCopy}>
+          <h2><CircleAlert size={18} aria-hidden="true" />{issue.title}</h2>
           <p>{issue.summary}</p>
-          {issue.evidenceSummary && issue.evidenceSummary !== issue.summary && <small>Evidence: {issue.evidenceSummary}</small>}
-          {report && <HeapRepair key={report.reportId} report={report} server={server} onResources={() => onSettings('Resources')} />}
+          <div className={styles.issueActions}>
+            {issue.articleId === 'port-binding-failed' && server.gameKind === 'Minecraft' &&
+              <Button variant="primary" onClick={() => onSettings('General')}>Review server port</Button>}
+            {report && <CrashAnalysisPanel server={server} onConsole={() => onTab('console')} />}
+            <Button variant={report ? 'subtle' : 'primary'} onClick={() => onOpenHelp(issue.articleId)}>Troubleshoot</Button>
+            {!report && issue.primaryAction === 'openConnectivity' && <Button onClick={() => onSettings('Connectivity')}>Open networking</Button>}
+            {!report && issue.primaryAction === 'openConsole' && <Button onClick={() => onTab('console')}>Open console</Button>}
+          </div>
+          {issue.evidenceSummary && issue.evidenceSummary !== issue.summary && <details>
+            <summary>Technical details</summary><small>Evidence: {issue.evidenceSummary}</small>
+          </details>}
         </div>
-        <div className={page.actions}>
-          {issue.articleId === 'port-binding-failed' && server.gameKind === 'Minecraft' &&
-            <Button variant="primary" onClick={() => onSettings('General')}>Review server port</Button>}
-          {report && <CrashAnalysisPanel server={server} onConsole={() => onTab('console')} />}
-          <Button variant={report ? 'subtle' : 'primary'} onClick={() => onOpenHelp(issue.articleId)}>Troubleshoot</Button>
-          {!report && issue.primaryAction === 'openConnectivity' && <Button onClick={() => onSettings('Connectivity')}>Open networking</Button>}
-          {!report && issue.primaryAction === 'openConsole' && <Button onClick={() => onTab('console')}>Open console</Button>}
-          {issue.dismissible && <Button variant="subtle" aria-label={`Dismiss ${issue.title}`} onClick={() => {
+        {report && <HeapRepair key={report.reportId} report={report} server={server} onResources={() => onSettings('Resources')} />}
+        {issue.dismissible && <div className={styles.dismissIssue}>
+          <IconButton label={`Dismiss ${issue.title}`} onClick={() => {
             window.localStorage.setItem(healthDismissalKey(issue), 'dismissed'); refresh(value => value + 1);
-          }}>Dismiss</Button>}
-        </div>
+          }}><X size={15} /></IconButton>
+        </div>}
       </article>;
     })}
     {active.length > 2 && <Button variant="subtle" onClick={() => setExpanded(!expanded)}>
@@ -412,17 +446,20 @@ function CrashAnalysisPanel({ server, onConsole }: { server: ServerSummary; onCo
       <div className={styles.crashDetails}>
         <section><h3>{report.title}</h3><p>{report.summary}</p></section>
         <section><h3>Recommended next steps</h3>{report.recommendedSteps.length ? <ol className={styles.crashSteps}>{report.recommendedSteps.map(step => <li key={step}>{step}</li>)}</ol> : <p>Review the console and local logs before retrying. ChunkPilot did not identify a safe automatic repair.</p>}</section>
-        <div className={styles.crashDetailGrid}>
-          <Detail label="Confidence" value={confidence} />
-          <Detail label="Exit code" value={report.exitCode == null ? 'Unavailable' : String(report.exitCode)} />
-          <Detail label="Server" value={report.serverIdentity} />
-          <Detail label="Runtime" value={report.runtimeIdentity} />
-          <Detail label="Reached readiness" value={report.reachedReadiness ? 'Yes' : 'No'} />
-          <Detail label="Active operation" value={report.activeOperation ?? 'None recorded'} />
-        </div>
-        <section><header><h3>Local evidence</h3><Button variant="subtle" onClick={() => void command('diagnostics.openLogs', { serverId: server.id })}>Open logs</Button></header>
-          {report.evidence.length ? <div className={styles.crashEvidence}>{report.evidence.map(item => <div key={`${item.source}:${item.excerpt}`}><span>{item.source}</span><code>{item.excerpt}</code></div>)}</div> : <p>No bounded log excerpt identified a reliable cause.</p>}
-        </section>
+        <details className={styles.analysisDetails}>
+          <summary>Technical details and log excerpts</summary>
+          <div className={styles.crashDetailGrid}>
+            <Detail label="Confidence" value={confidence} />
+            <Detail label="Exit code" value={report.exitCode == null ? 'Unavailable' : String(report.exitCode)} />
+            <Detail label="Server" value={report.serverIdentity} />
+            <Detail label="Runtime" value={report.runtimeIdentity} />
+            <Detail label="Reached readiness" value={report.reachedReadiness ? 'Yes' : 'No'} />
+            <Detail label="Active operation" value={report.activeOperation ?? 'None recorded'} />
+          </div>
+          <section><header><h3>Local evidence</h3><Button variant="subtle" onClick={() => void command('diagnostics.openLogs', { serverId: server.id })}>Open logs</Button></header>
+            {report.evidence.length ? <div className={styles.crashEvidence}>{report.evidence.map(item => <div key={`${item.source}:${item.excerpt}`}><span>{item.source}</span><code>{item.excerpt}</code></div>)}</div> : <p>No bounded log excerpt identified a reliable cause.</p>}
+          </section>
+        </details>
       </div>
     </Dialog>
   </>;
@@ -431,7 +468,10 @@ function CrashAnalysisPanel({ server, onConsole }: { server: ServerSummary; onCo
 function ConsolePage({ server }: { server: ServerSummary }) {
   const snapshot = useAppStore(state => state.snapshot)!; const command = useAppStore(state => state.command);
   const [search, setSearch] = useState(''); const [entry, setEntry] = useState('');
-  const [wrap, setWrap] = useState(() => new URLSearchParams(window.location.search).get('mode') !== 'console-unwrapped' && window.localStorage.getItem('chunkpilot.console.wrap') !== 'false');
+  const [wrap, setWrap] = useState(() => {
+    const mode = new URLSearchParams(window.location.search).get('mode');
+    return mode === 'console-wrapped' || (mode !== 'console-unwrapped' && window.localStorage.getItem('chunkpilot.console.wrap') !== 'false');
+  });
   const lines = useMemo(() => {
     if (!search) return snapshot.console;
     const needle = search.toLowerCase();
@@ -528,9 +568,9 @@ function PlayersPage({ server }: { server: ServerSummary }) {
   const emptyDetail = snapshot.players.length ? 'Try a different player name.' : server.state !== 'Running' ? 'Start the server to refresh live player status. Saved whitelist, operator, and ban records remain visible when available.' : evidence;
   return <div className={styles.playerWorkspace}>
     <section className={styles.playerSummary}>
-      <div><span>Online now</span><strong>{server.playersOnline == null ? 'Unknown' : server.playersMaximum == null ? server.playersOnline : `${server.playersOnline} / ${server.playersMaximum}`}</strong><small>{evidence}</small></div>
+      <div><span>Online now</span><strong>{server.playersOnline == null ? 'Unknown' : server.playersMaximum == null ? server.playersOnline : `${server.playersOnline} / ${server.playersMaximum}`}</strong><details><summary>Count source</summary><small>{evidence}</small></details></div>
       <div><div className={styles.playerSummaryHeading}><span>Whitelist</span>{access?.supportsAllowlist && <Switch checked={access.whitelistEnabled} label={access.whitelistEnabled ? 'Turn whitelist off' : 'Turn whitelist on'} disabled={!canModerate || busy.has('players.setWhitelist')} onClick={() => setWhitelist(!access.whitelistEnabled)} />}</div><strong>{access ? access.whitelistEnabled ? 'On' : 'Off' : 'Unavailable'}</strong><small>{access?.supportsAllowlist ? server.state === 'Running' ? 'Changes apply immediately.' : 'Changes apply the next time the server starts.' : 'Support has not been confirmed for this server.'}</small></div>
-      <div><span>Management</span><strong>{canModerate ? server.state === 'Stopped' ? 'Saved access available' : 'Available' : server.state === 'Running' ? 'Unavailable' : 'Not available in this state'}</strong><small>{access?.accessAvailabilityDetail || (access?.capabilityKnown ? 'Actions use the authoritative server console and access files.' : 'ChunkPilot is still identifying this imported server.')}</small></div>
+      <div><span>Management</span><strong>{canModerate ? server.state === 'Stopped' ? 'Saved access available' : 'Available' : server.state === 'Running' ? 'Unavailable' : 'Not available in this state'}</strong>{(!canModerate || access?.accessAvailabilityDetail) && <small>{access?.accessAvailabilityDetail || (access?.capabilityKnown ? 'Manage access from the player list.' : 'ChunkPilot is still identifying this imported server.')}</small>}</div>
     </section>
     <section className={styles.panel}>
       <div className={styles.playerToolbar}><SearchInput value={search} onChange={event => { setSearch(event.target.value); setPlayerPage(0); }} placeholder="Search players" aria-label="Search players" />{access?.supportsAllowlist && <form onSubmit={event => { event.preventDefault(); addAllowlist(); }}><TextInput value={newPlayer} maxLength={16} onChange={event => setNewPlayer(event.target.value)} placeholder="Minecraft player name" aria-label="Minecraft player name" /><Button variant="primary" disabled={!canModerate || !newPlayer.trim() || busy.has('players.addAllowlist')}>{busy.has('players.addAllowlist') ? 'Adding…' : 'Add to whitelist'}</Button></form>}</div>
@@ -571,6 +611,18 @@ function FilesPage({ server }: { server: ServerSummary }) {
   const [loaded, setLoaded] = useState<TextFileContent | null>(null); const [draft, setDraft] = useState(''); const [loading, setLoading] = useState('');
   const readGeneration = useRef(0); const saveGeneration = useRef(0);
   const editorRef = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveNote, setSaveNote] = useState('');
+  const clearEditor = () => {
+    readGeneration.current += 1;
+    saveGeneration.current += 1;
+    setLoaded(null);
+    setDraft('');
+    setLoading('');
+    setSaving(false);
+    setSaveNote('');
+  };
   const navigate = useGuardedNavigation();
   const discard = useCallback(() => setDraft(loaded?.content ?? ''), [loaded]);
   useUnsavedChangesGuard(loaded !== null && draft !== loaded.content, discard, 'Your file changes have not been saved.');
@@ -584,10 +636,15 @@ function FilesPage({ server }: { server: ServerSummary }) {
   }, [loaded?.relativePath]);
   useEffect(() => () => { readGeneration.current += 1; saveGeneration.current += 1; }, []);
   const files = snapshot.files.filter(file => file.name.toLowerCase().includes(search.toLowerCase()));
-  const open = (file: (typeof files)[number]) => navigate(() => {
-    const generation = ++readGeneration.current; saveGeneration.current += 1;
-    setLoaded(null); setDraft(''); setLoading('');
-    if (file.kind === 'folder') { void command('files.navigate', { serverId: server.id, relativePath: file.relativePath }); return; }
+  const open = (file: (typeof files)[number], button: HTMLButtonElement) => navigate(() => {
+    opener.current = button;
+    clearEditor();
+    const generation = readGeneration.current;
+    if (file.kind === 'folder') {
+      setSearch('');
+      void command('files.navigate', { serverId: server.id, relativePath: file.relativePath });
+      return;
+    }
     if (file.kind !== 'editable') return;
     setLoading(file.relativePath);
     void command<TextFileContent>('files.read', { serverId: server.id, relativePath: file.relativePath })
@@ -595,17 +652,89 @@ function FilesPage({ server }: { server: ServerSummary }) {
       .catch(() => undefined)
       .finally(() => { if (readGeneration.current === generation) setLoading(''); });
   });
-  const save = () => {
-    if (!loaded || draft === loaded.content) return;
-    const file = loaded; const content = draft; const read = readGeneration.current; const save = ++saveGeneration.current;
-    void command('files.write', { serverId: server.id, file: { ...file, content } }).then(() => {
-      if (readGeneration.current !== read || saveGeneration.current !== save) return;
-      setLoaded(current => current?.relativePath === file.relativePath && current.loadedSha256 === file.loadedSha256
-        ? { ...current, content } : current);
-    }).catch(() => undefined);
+  const save = async () => {
+    if (!loaded || saving || draft === loaded.content) return;
+    const file = loaded;
+    const content = loaded.lineEnding === '\r\n' ? draft.replace(/\r?\n/g, '\r\n') : draft;
+    const read = readGeneration.current;
+    const request = ++saveGeneration.current;
+    const current = () => readGeneration.current === read && saveGeneration.current === request;
+    setSaving(true);
+    setSaveNote('');
+    let written = false;
+    try {
+      await command('files.write', { serverId: server.id, file: { ...file, content } });
+      if (!current()) return;
+      written = true;
+      // The write returns an acknowledgement. Only adopt a fresh revision if it
+      // matches our write, so an intervening edit cannot become our baseline.
+      const saved = await command<TextFileContent>('files.read', { serverId: server.id, relativePath: file.relativePath });
+      if (!current()) return;
+      if (saved.relativePath !== file.relativePath || saved.content !== content || !saved.loadedSha256 ||
+          saved.encodingName !== file.encodingName || saved.hasBom !== file.hasBom) {
+        setSaveNote('The file changed after saving. Copy your edits and reopen the file to compare.');
+        return;
+      }
+      setLoaded(saved);
+      setDraft(latest => latest === draft ? saved.content : latest);
+      setSaveNote('Saved');
+    } catch {
+      if (current()) setSaveNote(written ? 'Saved, but verification failed. Reopen the file to check it.' : 'Save failed. Your edits are still here.');
+    } finally {
+      if (current()) setSaving(false);
+    }
   };
   const parent = snapshot.currentFolder.includes('/') ? snapshot.currentFolder.slice(0, snapshot.currentFolder.lastIndexOf('/')) : '';
-  return <div className={styles.fileLayout}><section className={styles.panel}><div className={styles.pathBar}><div className={page.actions}>{snapshot.currentFolder && <Button variant="subtle" onClick={() => navigate(() => { readGeneration.current += 1; saveGeneration.current += 1; setLoaded(null); setDraft(''); setLoading(''); void command('files.navigate', { serverId: server.id, relativePath: parent }); })}>Up</Button>}<code>{snapshot.currentFolder || 'Server folder'}</code></div><div className={page.actions}><SearchInput value={search} onChange={event => setSearch(event.target.value)} placeholder="Search files" aria-label="Search files" /><Button icon={<FolderOpen size={14} />} onClick={() => void command('servers.openFolder', { serverId: server.id })}>Explorer</Button></div></div>{files.length ? <table className={styles.table}><thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Modified</th></tr></thead><tbody>{files.map(file => <tr key={file.relativePath} className={file.relativePath === loaded?.relativePath ? styles.selectedRow : undefined} onDoubleClick={() => open(file)}><td><button className={styles.fileButton} onClick={() => open(file)}><span className={page.identity}>{file.kind === 'folder' ? <Folder size={16} color="var(--cp-warning)" /> : <File size={16} />}<strong>{file.name}</strong></span></button></td><td>{file.kind === 'folder' ? 'Folder' : file.kind === 'editable' ? 'Editable text' : file.kind === 'too-large' ? 'Use Explorer' : 'Binary'}</td><td>{file.sizeBytes == null ? <span aria-label="Size not measured">—</span> : bytes(file.sizeBytes)}</td><td>{file.modifiedAt ? new Date(file.modifiedAt).toLocaleString() : 'Unavailable'}</td></tr>)}</tbody></table> : <EmptyState title="No files to show" detail="No safe file entries match this folder and search." />}</section><section ref={editorRef} className={styles.fileEditor} aria-label="File editor"><PanelTitle title={loaded?.relativePath ?? (loading ? 'Loading file…' : 'Text editor')} meta={loaded ? `${loaded.encodingName}${loaded.hasBom ? ' · BOM' : ''}` : 'Select an editable text file'} />{loaded ? <><textarea aria-label={`Edit ${loaded.relativePath}`} value={draft} onChange={event => setDraft(event.target.value)} spellCheck={false} /><footer><span>{draft === loaded.content ? 'No unsaved changes' : 'Unsaved changes'}</span><div className={page.actions}><Button disabled={draft === loaded.content} onClick={() => setDraft(loaded.content)}>Discard</Button><Button variant="primary" disabled={draft === loaded.content} onClick={save}>Save file</Button></div></footer></> : <EmptyState title={loading ? 'Loading file' : 'No file selected'} detail="Choose a safe text file to inspect or edit. ChunkPilot confines changes to this server and writes them atomically." />}</section></div>;
+  return <div className={styles.fileLayout}>
+    <section className={`${styles.panel} ${styles.fileList}`}>
+      <div className={styles.pathBar}>
+        <div className={page.actions}>
+          {snapshot.currentFolder && <Button variant="subtle" onClick={() => navigate(() => {
+            clearEditor();
+            setSearch('');
+            void command('files.navigate', { serverId: server.id, relativePath: parent });
+          })}>Up</Button>}
+          <code>{snapshot.currentFolder || 'Server folder'}</code>
+        </div>
+        <div className={page.actions}>
+          <SearchInput value={search} onChange={event => setSearch(event.target.value)} placeholder="Search files" aria-label="Search files" />
+          <Button icon={<FolderOpen size={14} />} onClick={() => void command('servers.openFolder', { serverId: server.id })}>Explorer</Button>
+        </div>
+      </div>
+      {files.length ? <table className={`${styles.table} ${styles.records}`}>
+        <thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Modified</th></tr></thead>
+        <tbody>{files.map(file => <tr key={file.relativePath} className={file.relativePath === loaded?.relativePath ? styles.selectedRow : undefined}>
+          <td><button className={styles.fileButton} disabled={!['folder', 'editable'].includes(file.kind)} onClick={event => open(file, event.currentTarget)}>
+            <span className={page.identity}>{file.kind === 'folder' ? <Folder size={16} color="var(--cp-warning)" /> : <File size={16} />}<strong>{file.name}</strong></span>
+          </button></td>
+          <td data-label="Type">{file.kind === 'folder' ? 'Folder' : file.kind === 'editable' ? 'Editable text' : file.kind === 'too-large' ? 'Use Explorer' : 'Binary'}</td>
+          <td data-label="Size">{file.sizeBytes == null ? <span aria-label="Size not measured">—</span> : bytes(file.sizeBytes)}</td>
+          <td data-label="Modified">{file.modifiedAt ? new Date(file.modifiedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short', hour12: true }) : 'Unavailable'}</td>
+        </tr>)}</tbody>
+      </table> : <EmptyState title="No files to show" detail={search ? 'Try a different filename.' : 'This folder has no visible files.'}
+        action={search ? <Button onClick={() => setSearch('')}>Clear search</Button> : undefined} />}
+    </section>
+    {loaded ? <section ref={editorRef} className={styles.fileEditor} aria-label="File editor">
+      <PanelTitle title={loaded.relativePath} action={<div className={page.actions}>
+        <span>{loaded.encodingName}{loaded.hasBom && ' · BOM'}</span>
+        <IconButton label="Close editor" disabled={saving} onClick={() => navigate(() => {
+          clearEditor();
+          opener.current?.focus();
+        })}><X size={15} /></IconButton>
+      </div>} />
+      <textarea aria-label={`Edit ${loaded.relativePath}`} value={draft} onChange={event => {
+        setDraft(event.target.value);
+        setSaveNote('');
+      }} spellCheck={false} />
+      <footer><span role="status">{saving ? 'Saving…' : draft !== loaded.content && saveNote === 'Saved' ? 'Unsaved changes'
+        : saveNote || (draft === loaded.content ? 'No unsaved changes' : 'Unsaved changes')}</span>
+        <div className={page.actions}>
+          <Button disabled={saving || draft === loaded.content} onClick={() => { discard(); setSaveNote(''); }}>Discard</Button>
+          <Button variant="primary" disabled={saving || draft === loaded.content} onClick={() => void save()}>Save file</Button>
+        </div>
+      </footer>
+    </section> : loading ? <p role="status">Loading file</p> : <span className="sr-only">No file selected</span>}
+  </div>;
 }
 
 function ContentPage({ server }: { server: ServerSummary }) {
@@ -720,7 +849,10 @@ function InstalledPackMods({ items }: { items: PluginInventoryEntry[] }) {
 function InstalledAddonInventory({ items, kind, renderActions }: {
   items: PluginInventoryEntry[]; kind: 'plugins' | 'mods'; renderActions?: (plugin: PluginInventoryEntry) => ReactNode;
 }) {
-  return <table data-readonly={!renderActions || undefined} className={`${styles.table} ${pluginStyles.pluginResponsiveTable} ${pluginStyles.pluginInstalledTable}`}><thead><tr><th>{kind === 'mods' ? 'Mod' : 'Plugin'}</th><th>Version</th><th>JAR state</th><th>Load health</th><th>Compatibility</th>{renderActions && <th />}</tr></thead><tbody>{items.map(plugin => <tr key={plugin.relativePath}><td><strong>{plugin.name}</strong><small className={styles.cellMeta}>{plugin.fileName} · {bytes(plugin.sizeBytes)}</small></td><td>{plugin.version}</td><td><StatusBadge tone={plugin.enabled ? 'success' : 'neutral'}>{plugin.enabled ? 'Active' : 'Disabled'}</StatusBadge></td><td><StatusBadge tone={plugin.loadState === 'Failed' ? 'danger' : plugin.loadState === 'Loaded' ? 'success' : plugin.loadState === 'Pending' ? 'info' : 'neutral'} title={plugin.loadEvidence}>{plugin.loadState}</StatusBadge></td><td><StatusBadge tone={plugin.compatibility === 'Incompatible' ? 'danger' : plugin.compatibility === 'Unknown' ? 'warning' : 'success'}>{plugin.compatibility}</StatusBadge></td>{renderActions && <td><div className={styles.tableActions}>{renderActions(plugin)}</div></td>}</tr>)}</tbody></table>;
+  return <table data-readonly={!renderActions || undefined} className={`${styles.table} ${pluginStyles.pluginResponsiveTable} ${pluginStyles.pluginInstalledTable}`}><thead><tr><th>{kind === 'mods' ? 'Mod' : 'Plugin'}</th><th>Version</th><th>JAR state</th><th>Load health</th><th>Compatibility</th>{renderActions && <th />}</tr></thead><tbody>{items.map(plugin => <tr key={plugin.relativePath}><td><strong>{plugin.name}</strong><details className={styles.addonDetails}><summary>File details</summary>
+    <span>{plugin.fileName} · {bytes(plugin.sizeBytes)}</span>
+    <span>{plugin.loadEvidence}</span><span>{plugin.compatibilityReason}</span>
+  </details></td><td>{plugin.version}</td><td><StatusBadge tone={plugin.enabled ? 'success' : 'neutral'}>{plugin.enabled ? 'Active' : 'Disabled'}</StatusBadge></td><td><StatusBadge tone={plugin.loadState === 'Failed' ? 'danger' : plugin.loadState === 'Loaded' ? 'success' : plugin.loadState === 'Pending' ? 'info' : 'neutral'} title={plugin.loadEvidence}>{plugin.loadState}</StatusBadge></td><td><StatusBadge tone={plugin.compatibility === 'Incompatible' ? 'danger' : plugin.compatibility === 'Unknown' ? 'warning' : 'success'}>{plugin.compatibility === 'LikelyCompatible' ? 'Likely compatible' : plugin.compatibility}</StatusBadge></td>{renderActions && <td><div className={styles.tableActions}>{renderActions(plugin)}</div></td>}</tr>)}</tbody></table>;
 }
 
 type AddonSection = 'installed' | 'browse' | 'updates' | 'problems';
@@ -1030,7 +1162,7 @@ function AddonsPage({ server, kind }: { server: ServerSummary; kind: 'plugins' |
   const selectedState = release ? projectState(release.projectId, release.versionId) : null;
   return <div className={pluginStyles.pluginLayout}>
     <section className={styles.panel}>
-      <div className={pluginStyles.pluginHeader}><div><h2>{title}</h2><p>{isMod ? `${server.ecosystem} server extensions filtered to exact Minecraft and loader compatibility.` : 'Paper-compatible server extensions.'} The Agent stages every change and owns any required safe restart.</p></div><div className={page.actions}><Button variant="subtle" icon={<FolderOpen size={14} />} onClick={() => void command(methods.openFolder, { serverId: server.id })}>{isMod ? 'Mod folder' : 'Plugin folder'}</Button><Button disabled={!canApply || operationBusy} onClick={chooseLocal}>Install local JAR</Button></div></div>
+      <div className={pluginStyles.pluginHeader}><div><h2>{title}</h2></div><div className={page.actions}><Button variant="subtle" icon={<FolderOpen size={14} />} onClick={() => void command(methods.openFolder, { serverId: server.id })}>{isMod ? 'Mod folder' : 'Plugin folder'}</Button><Button disabled={!canApply || operationBusy} onClick={chooseLocal}>Install local JAR</Button></div></div>
       <nav className={pluginStyles.pluginTabs} aria-label={`${title} sections`}>{(['installed', 'browse', 'updates', 'problems'] as const).map(value => <button key={value} data-selected={section === value} aria-pressed={section === value} onClick={() => setSection(value)}>{value[0].toUpperCase() + value.slice(1)}{value === 'installed' ? ` ${snapshot.plugins.length}` : value === 'problems' && problems.length ? ` ${problems.length}` : ''}</button>)}</nav>
       {running && <div className={styles.contextNote}>Applying a {singular} change will save and stop the server, make the reversible change, then validate a full restart. If startup fails, ChunkPilot restores the previous JAR.</div>}
       {!canApply && <div className={styles.contextNote}>Wait for the current server operation to finish before changing {kind}. Browsing remains available.</div>}
@@ -1065,7 +1197,7 @@ function BackupsPage({ server }: { server: ServerSummary }) {
     if (backupBusy) return;
     void command('backups.create', { serverId: server.id }).catch(() => undefined);
   };
-  return <section className={styles.panel}><div className={styles.pathBar}><div><strong>Recovery points</strong> <span className={page.muted}>· {snapshot.backups.length} complete</span></div><Button disabled={backupBusy} variant="primary" icon={<Archive size={14} />} onClick={createBackup}>{createLabel}</Button></div><div className={styles.contextNote}>{server.state === 'Stopped' ? 'The server is stopped. Verified recovery points can be restored.' : 'Stop the server before restoring. Creating and verifying backups remains available.'}</div>{snapshot.backups.length ? <table className={styles.table}><thead><tr><th>Created</th><th>Description</th><th>Size</th><th>Verification</th><th /></tr></thead><tbody>{snapshot.backups.map(backup => <tr key={backup.id}><td>{new Date(backup.createdAt).toLocaleString()}</td><td>{backup.description || backup.source}</td><td>{bytes(backup.sizeBytes)}</td><td><StatusBadge tone={backup.verified ? 'success' : 'warning'}>{backup.verified ? 'Verified' : 'Not verified'}</StatusBadge></td><td><div className={styles.tableActions}><Button disabled={backupBusy} variant="subtle" onClick={() => void command('backups.verify', { serverId: server.id, backupId: backup.id })}>Verify</Button><Button disabled={backupBusy || server.state !== 'Stopped' || !backup.verified} variant="subtle" title={!backup.verified ? 'Verify this backup before restoring it.' : server.state !== 'Stopped' ? 'Stop the server before restoring.' : undefined} onClick={() => void command('backups.restore', { serverId: server.id, backupId: backup.id })}>Restore</Button></div></td></tr>)}</tbody></table> : <EmptyState title="No complete backup found" detail="No verified backup is available for this world." action={<Button disabled={backupBusy} variant="primary" onClick={createBackup}>{createLabel}</Button>} />}</section>;
+  return <section className={styles.panel}><div className={styles.pathBar}><div><strong>Recovery points</strong> <span className={page.muted}>· {snapshot.backups.length} complete</span></div><Button disabled={backupBusy} variant="primary" icon={<Archive size={14} />} onClick={createBackup}>{createLabel}</Button></div><div className={styles.contextNote}>{server.state === 'Stopped' ? 'The server is stopped. Verified recovery points can be restored.' : 'Stop the server before restoring. You can still create and verify backups.'}</div>{snapshot.backups.length ? <table className={`${styles.table} ${styles.records}`}><thead><tr><th>Created</th><th>Description</th><th>Size</th><th>Verification</th><th /></tr></thead><tbody>{snapshot.backups.map(backup => <tr key={backup.id}><td>{new Date(backup.createdAt).toLocaleString()}</td><td data-label="Description">{backup.description || backup.source}</td><td data-label="Size">{bytes(backup.sizeBytes)}</td><td data-label="Verification"><StatusBadge tone={backup.verified ? 'success' : 'warning'}>{backup.verified ? 'Verified' : 'Not verified'}</StatusBadge></td><td><div className={styles.tableActions}><Button disabled={backupBusy} variant="subtle" onClick={() => void command('backups.verify', { serverId: server.id, backupId: backup.id })}>Verify</Button><Button disabled={backupBusy || server.state !== 'Stopped' || !backup.verified} variant="subtle" title={!backup.verified ? 'Verify this backup before restoring it.' : server.state !== 'Stopped' ? 'Stop the server before restoring.' : undefined} onClick={() => void command('backups.restore', { serverId: server.id, backupId: backup.id })}>Restore</Button></div></td></tr>)}</tbody></table> : <EmptyState title="No complete backup found" detail="No verified backup is available for this world." />}</section>;
 }
 
 function VersionsPage({ server }: { server: ServerSummary }) {
@@ -1151,6 +1283,21 @@ function VersionsPage({ server }: { server: ServerSummary }) {
           <Button icon={<RotateCw size={14} />} disabled={versionBusy} onClick={() => void command('versions.check', { serverId: server.id })}>{busy.has('versions.check') ? 'Checking…' : 'Check for updates'}</Button>
         </div>
       </div>
+      {update && <div className={styles.updateSummary}>
+        <div><StatusBadge tone={update.canInstall ? 'warning' : update.sourceLinked ? 'success' : 'neutral'}>{update.status}</StatusBadge><strong>{update.detail}</strong><span>{update.checkedAt ? `Last checked ${new Date(update.checkedAt).toLocaleString()}` : update.sourceLinked ? 'Not checked yet' : 'No authoritative update source is linked.'}</span></div>
+        {update.operationPercent != null && <div className={styles.updateProgress} aria-label={`Update progress ${update.operationPercent.toFixed(0)} percent`}><i><b style={{ width: `${Math.max(0, Math.min(100, update.operationPercent))}%` }} /></i><span>{update.operationStep || update.operationState} · {update.operationPercent.toFixed(0)}%</span>{update.operationDetail && update.operationDetail !== update.operationStep && <small>{update.operationDetail}</small>}</div>}
+      </div>}
+      {pendingValidation && <div className={styles.catalogPolicy}>
+        <div><span>Validation needed</span><strong>{pendingValidation.versionName}</strong></div>
+        <p>Confirm this update only after the server starts, answers a local status check, and you have joined or otherwise verified the gameplay you care about. The previous rollback snapshot will remain retained for 30 days.</p>
+        <Button icon={<Check size={14} />} variant="primary" disabled={versionBusy} onClick={() => setValidationTarget(pendingValidation)}>{busy.has('versions.markHealthy') ? 'Saving validation…' : 'Mark update healthy'}</Button>
+      </div>}
+      {update && <UpdateInstallDialog open={showInstall} onClose={() => setShowInstall(false)} server={server} update={update} />}
+      {update?.migrationReview && <MigrationReviewDialog key={update.migrationReview.reviewOperationId} open={dismissedReviewId !== update.migrationReview.reviewOperationId} onClose={() => setDismissedReviewId(update.migrationReview!.reviewOperationId)} server={server} review={update.migrationReview} />}
+      {snapshot.versions.length ? <table className={`${styles.table} ${styles.records}`}><thead><tr><th>Version</th><th>Platform</th><th>Installed</th><th>Snapshot</th><th>Status</th><th /></tr></thead><tbody>{snapshot.versions.map(version => <tr key={version.id}><td><strong>{version.version}</strong><small className={styles.cellMeta}>{versionHealthLabel(version.health)}</small></td><td data-label="Platform">{version.platform}</td><td data-label="Installed">{version.installedAt ? new Date(version.installedAt).toLocaleDateString() : 'Unavailable'}</td><td data-label="Snapshot">{version.snapshotSizeBytes > 0 ? bytes(version.snapshotSizeBytes) : version.active ? 'Active files' : 'Unavailable'}{version.includesWorldData && <small className={styles.cellMeta}>World data included</small>}</td><td data-label="Status"><StatusBadge tone={version.active ? 'success' : version.rollbackReady ? 'info' : version.verified ? 'neutral' : 'warning'}>{version.active ? 'Active' : version.rollbackReady ? 'Rollback ready' : version.verified ? 'Verified' : 'Unverified'}</StatusBadge></td><td><div className={styles.tableActions}><Button disabled={versionBusy} variant="subtle" onClick={() => void command('versions.verify', { serverId: server.id, versionId: version.id })}>Verify</Button>{version.rollbackReady && <Button disabled={versionBusy} variant="subtle" onClick={() => setRollbackTarget({ serverId: server.id, version })}>Roll back</Button>}</div></td></tr>)}</tbody></table> : <EmptyState title="No rollback snapshots recorded" detail="Verified rollback snapshots appear after an update." />}
+    </section>
+    <details className={styles.versionEvidence}>
+      <summary>Advanced version details</summary>
       {catalog && (isPaper
         ? <div className={styles.catalogPolicy}>
             <div><span>Installed Paper build</span><strong>{server.loaderVersion || 'Unavailable'}</strong></div>
@@ -1168,21 +1315,7 @@ function VersionsPage({ server }: { server: ServerSummary }) {
             <div><span>Latest runtime-verified stable</span><strong>{catalog.latestVerifiedReleaseId || 'None in this build'}</strong></div>
             <p>{latestStable?.supportReason ?? 'The inventory does not establish an applicable stable target.'} The catalog never installs an update automatically.</p>
           </div>)}
-      {update && <div className={styles.updateSummary}>
-        <div><StatusBadge tone={update.canInstall ? 'warning' : update.sourceLinked ? 'success' : 'neutral'}>{update.status}</StatusBadge><strong>{update.detail}</strong><span>{update.checkedAt ? `Last checked ${new Date(update.checkedAt).toLocaleString()}` : update.sourceLinked ? 'Not checked yet' : 'No authoritative update source is linked.'}</span></div>
-        {update.operationPercent != null && <div className={styles.updateProgress} aria-label={`Update progress ${update.operationPercent.toFixed(0)} percent`}><i><b style={{ width: `${Math.max(0, Math.min(100, update.operationPercent))}%` }} /></i><span>{update.operationStep || update.operationState} · {update.operationPercent.toFixed(0)}%</span>{update.operationDetail && update.operationDetail !== update.operationStep && <small>{update.operationDetail}</small>}</div>}
-      </div>}
-      {pendingValidation && <div className={styles.catalogPolicy}>
-        <div><span>Validation needed</span><strong>{pendingValidation.versionName}</strong></div>
-        <p>Confirm this update only after the server starts, answers a local status check, and you have joined or otherwise verified the gameplay you care about. The previous rollback snapshot will remain retained for 30 days.</p>
-        <Button icon={<Check size={14} />} variant="primary" disabled={versionBusy} onClick={() => setValidationTarget(pendingValidation)}>{busy.has('versions.markHealthy') ? 'Saving validation…' : 'Mark update healthy'}</Button>
-      </div>}
-      {update && <UpdateInstallDialog open={showInstall} onClose={() => setShowInstall(false)} server={server} update={update} />}
-      {update?.migrationReview && <MigrationReviewDialog key={update.migrationReview.reviewOperationId} open={dismissedReviewId !== update.migrationReview.reviewOperationId} onClose={() => setDismissedReviewId(update.migrationReview!.reviewOperationId)} server={server} review={update.migrationReview} />}
-      {snapshot.versions.length ? <table className={styles.table}><thead><tr><th>Version</th><th>Platform</th><th>Installed</th><th>Snapshot</th><th>Status</th><th /></tr></thead><tbody>{snapshot.versions.map(version => <tr key={version.id}><td><strong>{version.version}</strong><small className={styles.cellMeta}>{versionHealthLabel(version.health)}</small></td><td>{version.platform}</td><td>{version.installedAt ? new Date(version.installedAt).toLocaleDateString() : 'Unavailable'}</td><td>{version.snapshotSizeBytes > 0 ? bytes(version.snapshotSizeBytes) : version.active ? 'Active files' : 'Unavailable'}{version.includesWorldData && <small className={styles.cellMeta}>World data included</small>}</td><td><StatusBadge tone={version.active ? 'success' : version.rollbackReady ? 'info' : version.verified ? 'neutral' : 'warning'}>{version.active ? 'Active' : version.rollbackReady ? 'Rollback ready' : version.verified ? 'Verified' : 'Unverified'}</StatusBadge></td><td><div className={styles.tableActions}><Button disabled={versionBusy} variant="subtle" onClick={() => void command('versions.verify', { serverId: server.id, versionId: version.id })}>Verify</Button>{version.rollbackReady && <Button disabled={versionBusy} variant="subtle" onClick={() => setRollbackTarget({ serverId: server.id, version })}>Roll back</Button>}</div></td></tr>)}</tbody></table> : <EmptyState title="No rollback snapshots recorded" detail="Verified rollback snapshots appear after an update." />}
-    </section>
-    <section className={styles.versionEvidence}>
-      <header><div><strong>{isPaper ? 'Installed Paper evidence' : isLoader ? `Installed ${loaderPlatform} evidence` : 'Installed-version evidence'}</strong><p>Support is based on official metadata, artifact integrity, Java requirements, and exact runtime evidence—not age alone.</p></div><StatusBadge tone={(isPaper ? installedPaperBuild?.selectable : isLoader ? installedLoaderBuild?.selectable : installedEvidence?.selectable) ? 'success' : 'neutral'}>{isPaper ? installedPaperBuild?.support ?? 'Unavailable' : isLoader ? installedLoaderBuild?.support ?? 'Unavailable' : installedEvidence?.support ?? 'Unavailable'}</StatusBadge></header>
+      <header><strong>Installed build</strong><StatusBadge tone={(isPaper ? installedPaperBuild?.selectable : isLoader ? installedLoaderBuild?.selectable : installedEvidence?.selectable) ? 'success' : 'neutral'}>{isPaper ? installedPaperBuild?.support ?? 'Unavailable' : isLoader ? installedLoaderBuild?.support ?? 'Unavailable' : installedEvidence?.support ?? 'Unavailable'}</StatusBadge></header>
       {isPaper
         ? installedPaperBuild
           ? <dl className={styles.evidenceGrid}><div><dt>Exact build</dt><dd>Paper {server.minecraftVersion} build {installedPaperBuild.id}</dd></div><div><dt>Channel</dt><dd>{installedPaperBuild.channel}</dd></div><div><dt>Integrity</dt><dd>{installedPaperBuild.hasIntegrityMetadata ? 'Official SHA-256 and size' : 'Incomplete'}</dd></div><div><dt>Certification</dt><dd>{installedPaperBuild.certification.level}</dd></div><div><dt>Source</dt><dd>{installedPaperBuild.provenance}</dd></div></dl>
@@ -1194,8 +1327,8 @@ function VersionsPage({ server }: { server: ServerSummary }) {
           : installedEvidence
           ? <VersionDetails version={installedEvidence} />
           : <EmptyState title={`Minecraft ${server.minecraftVersion} is not in the current inventory`} detail={catalogError || catalog?.message || 'Refresh the official catalog to resolve this installed version.'} />}
-    </section>
-    {catalog && <details className={styles.inventory}><summary>Browse the complete official {isPaper ? 'PaperMC' : loaderPlatform ?? 'Minecraft'} inventory ({catalog.versions.length.toLocaleString()} versions)</summary><div><VersionBrowser catalog={catalog} value={server.minecraftVersion} readonly compact />{isLoader && loaderBuilds && <div className={styles.catalogPolicy}><div><span>Exact builds for {server.minecraftVersion}</span><strong>{loaderBuilds.builds.length.toLocaleString()}</strong></div><div><span>Installed</span><strong>{server.loaderVersion || 'Unavailable'}</strong></div><p>{loaderBuilds.stale ? 'Showing the last-known-good offline cache. ' : ''}Only builds bound to this exact Minecraft version are shown.</p></div>}</div></details>}
+    </details>
+    {catalog && <details className={styles.inventory}><summary>Browse {isPaper ? 'PaperMC' : loaderPlatform ?? 'Minecraft'} releases ({catalog.versions.length.toLocaleString()} versions)</summary><div><VersionBrowser catalog={catalog} value={server.minecraftVersion} readonly compact />{isLoader && loaderBuilds && <div className={styles.catalogPolicy}><div><span>Exact builds for {server.minecraftVersion}</span><strong>{loaderBuilds.builds.length.toLocaleString()}</strong></div><div><span>Installed</span><strong>{server.loaderVersion || 'Unavailable'}</strong></div><p>{loaderBuilds.stale ? 'Showing the last-known-good offline cache. ' : ''}Only builds bound to this exact Minecraft version are shown.</p></div>}</div></details>}
     <ConfirmDialog
       open={validationTarget !== null && validationTarget.serverId === pendingValidation?.serverId && validationTarget.versionId === pendingValidation.versionId}
       title={`Mark ${validationTarget?.versionName ?? 'this update'} healthy?`}
@@ -1246,6 +1379,11 @@ function ServerSettingsPage({ server, initialCategory }: { server: ServerSummary
   const authoritative = received?.serverId === server.id ? received : null;
   const command = useAppStore(state => state.command);
   const [category, setCategory] = useState(initialCategory);
+  const settings = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const main = settings.current?.closest('main');
+    if (main) main.scrollTop = 0;
+  }, [category]);
   const [baseline, setBaseline] = useState(authoritative);
   const [draft, setDraft] = useState<typeof authoritative>(() => authoritative == null ? null : new URLSearchParams(window.location.search).has('dirty') ? { ...authoritative, motd: `${authoritative.motd} Ready for Friday.` } : { ...authoritative });
   const [stagedIcon, setStagedIcon] = useState<string | null>(null);
@@ -1284,11 +1422,11 @@ function ServerSettingsPage({ server, initialCategory }: { server: ServerSummary
       // The store owns the user-visible error. Keep the draft and its dirty guard intact for retry.
     } finally { setSaving(false); }
   };
-  return <div className={styles.settingsLayout}><nav className={styles.settingsNav} aria-label="Server settings categories">{categories.map(item => <button key={item} data-selected={category === item} onClick={() => setCategory(item)}>{item}</button>)}</nav><div>
+  return <div ref={settings} className={styles.settingsLayout}><nav className={styles.settingsNav} aria-label="Server settings categories">{categories.map(item => <button key={item} data-selected={category === item} aria-current={category === item ? 'page' : undefined} onClick={() => setCategory(item)}>{item}</button>)}</nav><div>
     {category === 'Appearance' ? <div className={appearance.appearanceStack}><section className={appearance.appearancePanel}><div className={appearance.appearanceIntro}><div><h2>Server appearance</h2><p>Your icon and message in Minecraft’s server list. Preview changes before saving.</p></div><StatusBadge tone={server.state === 'Running' && draft.motd !== baseline.motd ? 'warning' : 'neutral'}>{server.state === 'Running' && draft.motd !== baseline.motd ? 'Restart required' : 'Vanilla server list'}</StatusBadge></div><IconCropEditor serverId={server.id} serverName={server.name} savedIconUrl={server.iconUrl} stagedIconUrl={stagedIcon} resetToken={editorReset} onStagedIcon={(value, edit) => { setStagedIcon(value); setStagedIconEdit(edit ?? null); }} /><MotdEditor serverName={draft.name} serverIconUrl={stagedIcon ?? server.iconUrl} savedRaw={baseline.motd} resetToken={editorReset} onChange={value => update('motd', value)} /></section></div> : <section className={styles.settingsForm}>
       {category === 'General' && <>
         <Setting label="Server name" detail="Renaming keeps the same folder and world.">
-          <div className={page.actions}><TextInput value={draft.name} readOnly /><Button onClick={() => void command('servers.rename', { serverId: server.id })}>Rename</Button></div>
+          <div className={page.actions}><TextInput aria-label="Server name" value={draft.name} readOnly /><Button onClick={() => void command('servers.rename', { serverId: server.id })}>Rename</Button></div>
         </Setting>
         <Setting label="Server port" detail={draft.port === baseline.port
           ? 'Changing the port does not create firewall or router access.'
@@ -1300,8 +1438,8 @@ function ServerSettingsPage({ server, initialCategory }: { server: ServerSummary
           </div>
         </Setting>
       </>}
-      {category === 'Gameplay' && <><Setting label="Maximum players" detail="The slot limit reported by the server."><TextInput type="number" min={1} max={1000} value={draft.maximumPlayers} onChange={event => update('maximumPlayers', Number(event.target.value))} /></Setting><Setting label="Difficulty" detail="Applied through server.properties and may require restart."><SelectInput aria-label="Difficulty" value={draft.difficulty} onChange={event => update('difficulty', event.target.value)}>{!['peaceful', 'easy', 'normal', 'hard'].includes(draft.difficulty) && <option value={draft.difficulty}>Custom value: {draft.difficulty || '(empty)'}</option>}<option value="peaceful">Peaceful</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></SelectInput></Setting><Setting label="Player versus player" detail="Allow players to damage one another."><Toggle label="Player versus player" value={draft.pvp} onChange={value => update('pvp', value)} /></Setting></>}
-      {category === 'Resources' && <><Setting label="Memory" detail="Most small Vanilla servers run well with 2–4 GB. Choose a preset or enter an exact amount."><MemoryControl key={`maximum-${editorReset}`} valueMib={draft.maximumRamMb} onChange={value => update('maximumRamMb', value)} onValidityChange={setMaximumMemoryValid} hostTotalBytes={useAppStore.getState().snapshot?.host.totalMemoryBytes} ariaLabel="Maximum server memory" /></Setting><Setting label="Advanced" detail="Initial memory controls Java's starting heap. It must not exceed maximum memory."><details className={styles.resourceAdvanced}><summary>Initial memory</summary><MemoryControl key={`initial-${editorReset}`} valueMib={draft.minimumRamMb} onChange={value => update('minimumRamMb', value)} onValidityChange={setInitialMemoryValid} hostTotalBytes={null} ariaLabel="Initial server memory" minimumMib={512} maximumMib={draft.maximumRamMb} /></details></Setting></>}
+      {category === 'Gameplay' && <><Setting label="Maximum players" detail="The slot limit reported by the server."><TextInput aria-label="Maximum players" type="number" min={1} max={1000} value={draft.maximumPlayers} onChange={event => update('maximumPlayers', Number(event.target.value))} /></Setting><Setting label="Difficulty" detail="Applied through server.properties and may require restart."><SelectInput aria-label="Difficulty" value={draft.difficulty} onChange={event => update('difficulty', event.target.value)}>{!['peaceful', 'easy', 'normal', 'hard'].includes(draft.difficulty) && <option value={draft.difficulty}>Custom value: {draft.difficulty || '(empty)'}</option>}<option value="peaceful">Peaceful</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></SelectInput></Setting><Setting label="Player versus player" detail="Allow players to damage one another."><Toggle label="Player versus player" value={draft.pvp} onChange={value => update('pvp', value)} /></Setting></>}
+      {category === 'Resources' && <><Setting label="Maximum memory" detail={server.modpack ? 'Use the pack author’s recommendation and leave room for Windows.' : 'Choose a preset or enter an exact amount.'}><MemoryControl key={`maximum-${editorReset}`} valueMib={draft.maximumRamMb} onChange={value => update('maximumRamMb', value)} onValidityChange={setMaximumMemoryValid} hostTotalBytes={useAppStore.getState().snapshot?.host.totalMemoryBytes} ariaLabel="Maximum server memory" /></Setting><details className={styles.resourceAdvanced} open={!!memoryError || undefined}><summary>Advanced memory settings</summary><Setting label="Initial memory" detail="Java starts with this amount. Keep it at or below the maximum."><MemoryControl key={`initial-${editorReset}`} valueMib={draft.minimumRamMb} onChange={value => update('minimumRamMb', value)} onValidityChange={setInitialMemoryValid} hostTotalBytes={null} ariaLabel="Initial server memory" minimumMib={512} maximumMib={draft.maximumRamMb} /></Setting></details></>}
       {category === 'Connectivity' && <ConnectivitySettings server={server} />}
     </section>}
     {dirty && <div className={styles.sticky} role="status"><span>{portError ?? motdError ?? memoryError ?? (server.state === 'Running' && draft.motd !== baseline.motd ? 'Unsaved changes · restart required for MOTD' : 'Unsaved server settings')}</span><div className={page.actions}><Button disabled={saving || busyPort} onClick={discard}>Discard</Button><Button variant="primary" disabled={saving || busyPort || Boolean(portError) || Boolean(motdError) || Boolean(memoryError)} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</Button></div></div>}
@@ -1357,17 +1495,16 @@ function ConnectivitySettings({ server }: { server: ServerSummary }) {
     { label: 'Keep server running', done: server.state === 'Running', active: server.state === 'Starting', state: server.state === 'Running' ? 'Running' : server.state === 'Starting' ? 'Starting' : 'Server stopped' }
   ];
   return <div className={styles.connectivityPage}>
-    <header className={styles.connectivityHeader}><div><h2>Connectivity</h2><p>Choose how people join.</p></div><StatusBadge tone={joining.tone}>{joining.badge}</StatusBadge></header>
+    <header className={styles.connectivityHeader}><h2>Who can join?</h2></header>
     <div className={styles.modeGrid} aria-label="Connection method">{modes.map(mode => <button key={mode.id} data-selected={connectivity.mode === mode.id} onClick={() => setMode(mode.id)} disabled={busy.has('connectivity.setMode')}><mode.icon size={17} /><span><strong>{mode.title}</strong><small>{mode.detail}</small></span><i aria-hidden="true" /></button>)}</div>
     {server.connection.requestedAudienceNotApplied && <section className={styles.inlineConsent}>
       <strong>The selected audience is not applied to the server binding</strong>
       <p>{server.connection.bindingApplyUnavailableReason || 'Review and apply this change deliberately. Choosing an audience alone does not change the server listener.'}</p>
       <Button variant="primary" disabled={!server.connection.canApplyBinding || busy.has('connectivity.applyBinding')} onClick={() => setConfirmBinding(true)}>{busy.has('connectivity.applyBinding') ? 'Applying binding…' : server.state === 'Running' ? 'Apply binding and restart' : 'Apply server binding'}</Button>
     </section>}
-    <div className={styles.connectivityStatus} data-tone={joining.tone}><div><strong>{joining.badge}</strong><p>{joining.explanation}</p></div><span>{joining.audience === 'internet' ? 'Internet' : joining.audience === 'home' ? 'LAN' : 'This computer'}</span></div>
     <section className={styles.internetPrompt}><Globe2 size={20} /><div><strong>{sharingConfigured ? 'Internet sharing is configured' : connectivity.mode === 'PortForwarding' ? 'Finish Internet setup' : 'Let friends outside your home join'}</strong><p>ChunkPilot maintains its exact Windows and router configuration when this server starts. A configured route is not a guarantee that every outside network can connect.</p></div>{mainAction ? <Button variant="primary" disabled={setupBusy} onClick={() => void advanceInternetSetup()}>{setupBusy ? 'Working…' : mainAction}</Button> : <StatusBadge tone="success">Configured</StatusBadge>}</section>
     {connectivity.mode === 'PortForwarding' && <div className={styles.setupStepper} aria-label="Internet setup progress">{setupSteps.map((step, index) => <div key={step.label} data-complete={step.done || undefined} data-active={step.active || undefined}><span>{step.done ? <Check size={12} /> : index + 1}</span><div><strong>{step.label}</strong><small>{step.state}</small></div></div>)}</div>}
-    <section className={styles.addressSection}><div className={styles.sectionHeading}><div><h3>How people connect</h3><p>Addresses reflect the current listener, not just your saved preference.</p></div></div><ConnectionSummary server={server} connectivity={connectivity} showAll /></section>
+    <section className={styles.addressSection}><ConnectionSummary server={server} connectivity={connectivity} /></section>
     {connectivity.mode === 'PortForwarding' && <>
       {connectivity.firewall.consentRequired && <div id="firewall-consent" tabIndex={-1} className={styles.inlineConsent}><strong>{connectivity.firewall.consentTitle}</strong><p>{connectivity.firewall.consentMessage}</p><div className={page.actions}><Button onClick={() => void command('connectivity.firewall.cancelConsent', { serverId: server.id })}>Cancel</Button><Button variant="primary" onClick={() => void command('connectivity.firewall.confirm', { serverId: server.id, confirmed: true })}>Continue to Windows approval</Button></div></div>}
       {connectivity.router.consentRequired && <div id="router-consent" tabIndex={-1} className={styles.inlineConsent}><strong>Open this server port on your router?</strong>{connectivity.router.consentPoints.map(point => <p key={point}>{point}</p>)}<div className={page.actions}><Button onClick={() => void command('connectivity.router.cancelConsent', { serverId: server.id })}>Not now</Button><Button variant="primary" onClick={() => void command('connectivity.router.confirm', { serverId: server.id, confirmed: true })}>Turn on Internet hosting</Button></div></div>}

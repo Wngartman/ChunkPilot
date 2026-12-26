@@ -25,6 +25,10 @@ describe('native server health issues', () => {
     useAppStore.setState({ snapshot, bridge: { ...bridge, request: request as BridgeAdapter['request'] } });
     render(<NavigationGuardProvider><ServerWorkspace serverId={server.id} /></NavigationGuardProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'View analysis' }));
+    const advanced = screen.getByText('Technical details and log excerpts');
+    expect(advanced.closest('details')?.open).toBe(false);
+    fireEvent.click(advanced);
+    expect(advanced.closest('details')?.open).toBe(true);
     expect(screen.getByRole('heading', { name: 'Local evidence' })).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: 'Review RAM change' }));

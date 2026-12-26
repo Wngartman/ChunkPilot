@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Activity, ArrowRight, X } from '../../design-system/Icons';
 import { Button, ConfirmDialog, StatusBadge } from '../../design-system/Primitives';
 import type { CrashAnalysis, ServerSummary } from '../../bridge/types';
 import { useAppStore } from '../../state/store';
@@ -9,8 +10,8 @@ const mb = (amount: number) => `${Number((amount / 1024).toFixed(2))} GB`;
 
 type Scan = { serverId: string; checks: number; findings: { title: string; detail: string; articleId: string }[] };
 
-export function ServerScan({ server, onHelp, compact = false }: {
-  server: ServerSummary; onHelp: (id: string) => void; compact?: boolean
+export function ServerScan({ server, onHelp, status, action }: {
+  server: ServerSummary; onHelp: (id: string) => void; action?: React.ReactNode; status?: string
 }) {
   const command = useAppStore(state => state.command);
   const ready = useAppStore(state => state.snapshot?.workspace?.serverId === server.id && state.snapshot.workspace.state === 'Ready');
@@ -26,22 +27,24 @@ export function ServerScan({ server, onHelp, compact = false }: {
       setResult(next);
     } catch { setFailed(true); }
   };
-  return <section className={styles.scan} aria-label="Server checks">
+  return <div role="group" className={styles.scan} data-embedded={!!status} aria-label="Server checks">
     <div className={styles.row}>
-      <strong>Server checks</strong>
+      {status ? <h2><Activity size={16} />Live performance</h2> : <strong>{action ?? 'Server checks'}</strong>}
+      {status && <span>{status}</span>}
       <Button disabled={!ready || busy} onClick={() => void scan()}>{busy ? 'Checking…' : 'Run diagnostics'}</Button>
-      {!compact && <Button variant="subtle" onClick={() => onHelp('first-crash')}>Find a fix</Button>}
+      {(result || failed) && <Button variant="subtle" aria-label="Close diagnostics" onClick={() => { setFailed(false); setResult(null); }}><X size={14} /></Button>}
     </div>
     {failed && <p role="alert">Scan incomplete. Check that this server folder is accessible and try again.</p>}
     {result && <div role="status">
       <p>{result.findings.length ? 'Review these findings and recent log matches.' :
-        'No issue found in the checked paths, disk, launch or recent logs. This does not test internet access.'}</p>
+        server.state === 'Crashed' ? 'No additional issues found. Review the crash analysis for the original failure.' :
+        'No issues found in the checked files, disk space or recent logs. Internet access was not tested.'}</p>
       {result.findings.map((item, index) => <div key={index} className={styles.finding}>
         <div><strong>{item.title}</strong><p>{item.detail}</p></div>
         <Button onClick={() => onHelp(item.articleId)}>Show steps</Button>
       </div>)}
     </div>}
-  </section>;
+  </div>;
 }
 
 export function LocalCheck({ server, onHelp, onNetwork }: {
@@ -143,8 +146,11 @@ export function HeapRepair({ server, report, onResources }: {
   return <div className={styles.heap}>
     {saved ? <p role="status">Maximum RAM saved at {mb(saved)}. Start the server when ready.</p>
       : valid ? <>
-        <strong>Try {mb(offer.proposedMb)} maximum RAM</strong>
-        <p>Currently {mb(offer.currentMb)} · {mb(offer.availableMb)} available on this PC. This estimate leaves room for Windows and other workloads.</p>
+        <div className={styles.ram}>
+          <span>Suggested maximum RAM</span>
+          <strong>{mb(offer.currentMb)} <ArrowRight size={16} aria-label="to" /> <b>{mb(offer.proposedMb)}</b></strong>
+        </div>
+        <p>{mb(offer.availableMb)} available on this PC</p>
         <div className={styles.row}>
           <Button variant="primary" disabled={busy} onClick={() => setReview(offer)}>{busy ? 'Saving…' : 'Review RAM change'}</Button>
           <Button onClick={onResources}>Adjust manually</Button>

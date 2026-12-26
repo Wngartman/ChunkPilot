@@ -35,13 +35,14 @@ function openBackups() {
   render(<NavigationGuardProvider><ServerWorkspace serverId={current.servers[0].id} /></NavigationGuardProvider>);
 }
 
-it.each([0, 1])('keeps both create entries disabled and consistently labeled while entry %i is pending', async index => {
+it.each([true, false])('has a single create action and blocks repeat clicks with empty list %s', async empty => {
+  if (!empty) useAppStore.setState({ snapshot: structuredClone(fixtures.stopped) });
   openBackups();
   const buttons = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Create backup' });
-  expect(buttons).toHaveLength(2);
-  fireEvent.click(buttons[index]);
+  expect(buttons).toHaveLength(1);
+  fireEvent.click(buttons[0]);
   const pending = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Creating backup…' });
-  expect(pending).toHaveLength(2);
+  expect(pending).toHaveLength(1);
   for (const button of pending) { expect(button.disabled).toBe(true); fireEvent.click(button); }
   expect(calls.filter(method => method === 'backups.create')).toHaveLength(1);
   await act(async () => resolveCreate({}));
@@ -61,9 +62,9 @@ it.each(['backups.create', 'backups.restore', 'backups.verify'] as const)('block
   expect(calls.filter(value => value.startsWith('backups.'))).toEqual([]);
 });
 
-it('restores both create entries after a failed request while retaining the shared error', async () => {
+it('restores the create action after a failed request while retaining the shared error', async () => {
   openBackups();
-  fireEvent.click(screen.getAllByRole('button', { name: 'Create backup' })[1]);
+  fireEvent.click(screen.getByRole('button', { name: 'Create backup' }));
   await act(async () => rejectCreate(new Error('Synthetic backup failure')));
   expect(useAppStore.getState().error).toBe('Synthetic backup failure');
   expect(screen.getAllByRole<HTMLButtonElement>('button', { name: 'Create backup' }).every(button => !button.disabled)).toBe(true);

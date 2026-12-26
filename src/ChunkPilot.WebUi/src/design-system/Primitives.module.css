@@ -1,4 +1,4 @@
-.button { min-height: var(--cp-control); display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--cp-border); border-radius: var(--cp-radius-md); padding: 0 14px; background: var(--cp-surface-raised); color: var(--cp-text); font-weight: 620; font-size: 13px; cursor: default; transition: background var(--cp-fast), border-color var(--cp-fast), transform var(--cp-fast); }
+.button { min-height: var(--cp-control); display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--cp-border); border-radius: var(--cp-radius-md); padding: 0 14px; background: var(--cp-surface-raised); color: var(--cp-text); font-weight: 620; font-size: 13px; cursor: pointer; transition: background var(--cp-fast), border-color var(--cp-fast), transform var(--cp-fast); }
 .button:hover:not(:disabled) { background: var(--cp-surface-hover); border-color: var(--cp-border-strong); }
 .button:active:not(:disabled) { transform: translateY(1px); background: var(--cp-surface-active); }
 .button:disabled { opacity: .46; }
@@ -56,7 +56,7 @@
 .comboboxOption:disabled { color: var(--cp-text-muted); cursor: default; opacity: .58; }
 .comboboxCheck { justify-self: end; font-weight: 700; }
 .comboboxEmpty { padding: 14px 9px; color: var(--cp-text-muted); font-size: 12px; text-align: center; }
-.empty { min-height: 180px; display: grid; place-items: center; text-align: center; padding: var(--cp-space-6); color: var(--cp-text-secondary); }
+.empty { min-height: 146px; display: grid; place-items: center; text-align: center; padding: var(--cp-space-6); color: var(--cp-text-secondary); }
 .emptyIcon { display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 16px; border: 1px solid var(--cp-border); border-radius: 50%; color: var(--cp-accent); background: var(--cp-surface-raised); }
 .empty h2 { margin: 0 0 8px; color: var(--cp-text); font-size: 20px; }
 .empty p { max-width: 440px; margin: 0 0 20px; line-height: 1.5; font-size: 13px; }
@@ -66,8 +66,8 @@
 .metricValue { margin-top: 5px; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size: 21px; font-weight: 670; letter-spacing: -.02em; }
 .metricDetail { margin-top: 2px; color: var(--cp-text-secondary); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panelTitle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 43px; padding: 0 16px; border-bottom: 1px solid var(--cp-border); }
-.panelTitle h2 { margin: 0; font-size: 13px; font-weight: 680; letter-spacing: .01em; }
-.panelTitle span { color: var(--cp-text-muted); font-size: 11px; }
+.panelTitle h2 { margin: 0; font-size: 14px; font-weight: 680; letter-spacing: .01em; }
+.panelTitle > span { color: var(--cp-text-muted); font-size: 12px; }
 .spark { display: block; width: 100%; height: 58px; overflow: visible; }
 .skeleton { background: linear-gradient(90deg, var(--cp-surface) 30%, var(--cp-surface-hover) 50%, var(--cp-surface) 70%); background-size: 240% 100%; animation: pulse 1.4s ease infinite; border-radius: 4px; }
 @keyframes pulse { to { background-position: -240% 0; } }
@@ -87,8 +87,12 @@
 .panelTitle { flex-wrap: wrap; padding-block: var(--cp-space-2); }
 .panelTitle h2 { min-width: 0; overflow-wrap: anywhere; }
 .empty p { margin-inline: auto; }
+.empty p:last-child { margin-bottom: 0; }
 .empty h2 { font-size: 18px; }
 .dialog > h2 { flex-shrink: 0; }
+.dialogHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dialogHeading h2 { min-width: 0; }
+.dialogHeading button { flex: none; }
 .dialog > p { min-height: 0; overflow-y: auto; }
 @media (max-width: 520px) {
   .dialogBackdrop { padding: var(--cp-space-3); }

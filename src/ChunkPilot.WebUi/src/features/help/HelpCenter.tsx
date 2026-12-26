@@ -56,7 +56,7 @@ export function HelpCenter({ initialArticleId, initialError, standalone = false,
       <h2>Help & troubleshooting</h2>
       <p>Describe the symptom or paste one error line. Search stays on this computer.</p>
       <div className={styles.controls}>
-        <SearchInput autoFocus value={query} onChange={event => { setQuery(event.target.value); resetList(); }}
+        <SearchInput autoFocus={standalone} value={query} onChange={event => { setQuery(event.target.value); resetList(); }}
           placeholder="Search symptoms or errors" aria-label="Search help and troubleshooting" />
         <select aria-label="Help category" value={category} onChange={event => { setCategory(event.target.value); resetList(); }}>
           <option value="All">All topics</option>
@@ -109,12 +109,13 @@ function ServerTools({ onOverview, onArticle }: { onOverview: () => void; onArti
   const server = snapshot?.servers.find(item => item.id === snapshot.selectedServerId);
   if (!server || !snapshot) return null;
   const issues = snapshot.issues.filter(issue => issue.serverId === server.id);
+  const open = <Button variant="subtle" onClick={onOverview}>Open {server.name}</Button>;
   return <>
-    <div className={styles.links}>
-      <Button variant="subtle" onClick={onOverview}>Open {server.name}</Button>
+    {snapshot.workspace?.serverId === server.id && snapshot.workspace.state === 'Ready'
+      ? <ServerScan key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onArticle} action={open} />
+      : <div className={styles.links}>{open}</div>}
+    {issues.length > 0 && <div className={styles.links}>
       {issues.map(issue => <Button key={issue.issueId} onClick={() => onArticle(issue.articleId)}>{issue.title}</Button>)}
-    </div>
-    {snapshot.workspace?.serverId === server.id && snapshot.workspace.state === 'Ready' &&
-      <ServerScan key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onArticle} compact />}
+    </div>}
   </>;
 }

@@ -21,12 +21,12 @@
 .results small, .article small { color: var(--cp-text-secondary); font-size: 11px; }
 .article { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; padding: 20px; gap: 12px; overflow-wrap: anywhere; }
 .article ol { padding-left: 22px; }
-.article li { margin-bottom: 8px; padding-left: 4px; }
+.article li { user-select: text; margin-bottom: 8px; padding-left: 4px; }
 .article li::marker { color: var(--cp-accent-strong); font-weight: 700; }
 .article .warning { background: var(--cp-surface-raised); padding: 10px 12px; border-left: 3px solid var(--cp-warning); color: var(--cp-text); }
 .article details { width: 100%; font-size: 13px; }
 .article summary { cursor: pointer; padding-block: 9px; color: var(--cp-text-secondary); }
-.article code { display: block; padding: 7px; margin-bottom: 3px; background: var(--cp-canvas); font-size: 12px; }
+.article code { user-select: text; display: block; padding: 7px; margin-bottom: 3px; background: var(--cp-canvas); font-size: 12px; }
 .article footer { width: 100%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid var(--cp-border); }
 @container (max-width: 680px) {
   .layout, .controls { grid-template-columns: minmax(0,1fr); }

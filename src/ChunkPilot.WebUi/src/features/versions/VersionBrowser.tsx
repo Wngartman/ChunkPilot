@@ -104,7 +104,7 @@ export function VersionBrowser({ catalog, value, onChange, readonly = false, com
 function versionDomId(id: string): string { return `version-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`; }
 
 export function VersionDetails({ version }: { version: MinecraftVersionOption | null }) {
-  if (!version) return <aside className={styles.details}><div className={styles.detailEmpty}><Server size={22} /><strong>Choose a Minecraft version</strong><p>The list starts with stable releases. Select a build to see whether its artifact, Java requirement, launch profile, and certification evidence are complete.</p></div></aside>;
+  if (!version) return <aside className={styles.details}><div className={styles.detailEmpty}><Server size={22} /><strong>Choose a Minecraft version</strong><p>Select a version to check compatibility.</p></div></aside>;
   return <aside className={styles.details} aria-label={`Minecraft ${version.id} details`}>
     <header><div><span>{releaseKindLabel(version.releaseKind)}</span><h3>Minecraft {version.id}</h3></div><StatusBadge tone={supportTone(version.support)}>{version.support}</StatusBadge></header>
     <p className={styles.reason}>{version.supportReason}</p>
@@ -112,13 +112,18 @@ export function VersionDetails({ version }: { version: MinecraftVersionOption | 
       <div><dt>Released</dt><dd>{version.releaseTime ? new Date(version.releaseTime).toLocaleDateString() : 'Unavailable'}</dd></div>
       <div><dt>Java</dt><dd>{version.javaMajor ? `Java ${version.javaMajor}` : 'Unknown'}{version.javaSource === 'ChunkPilotPolicy' ? ' · compatibility rule' : version.javaSource === 'OfficialMetadata' ? ' · official metadata' : ''}</dd></div>
       <div><dt>Server download</dt><dd>{version.launchProfile.kind === 'PaperNogui' ? 'Choose an exact build below' : version.hasServerArtifact ? version.artifactSize ? `${(version.artifactSize / 1024 / 1024).toFixed(1)} MB` : 'Available' : 'Not published'}</dd></div>
-      <div><dt>Integrity</dt><dd>{version.launchProfile.kind === 'PaperNogui' ? 'Verified after exact build selection' : version.hasIntegrityMetadata ? 'Official SHA-1 and size' : 'Incomplete'}</dd></div>
-      <div><dt>Launch profile</dt><dd>{version.launchProfile.kind === 'Unknown' ? 'Not established' : version.launchProfile.kind === 'PaperNogui' ? 'Paper dedicated server' : version.launchProfile.kind === 'ModernEulaNogui' ? 'Modern dedicated server' : 'Legacy dedicated server'}</dd></div>
-      <div><dt>Certification</dt><dd>{version.certification.level === 'RuntimeCertified' ? 'Runtime certified' : version.certification.level === 'MetadataValidated' ? 'Metadata validated' : version.certification.level}</dd></div>
     </dl>
-    {version.evidence.length > 0 && <div className={styles.evidence}><strong>Verified evidence</strong>{version.evidence.map(item => <span key={item}><Check size={12} />{item}</span>)}</div>}
     {version.warnings.length > 0 && <div className={styles.warnings}>{version.warnings.map(item => <p key={item}>{item}</p>)}</div>}
     {version.certification.limitations.length > 0 && <div className={styles.warnings}>{version.certification.limitations.map(item => <p key={item}>{item}</p>)}</div>}
-    <small className={styles.provenance}>{version.provenance}</small>
+    <details className={styles.technical}>
+      <summary>Advanced build details</summary>
+      <dl>
+        <div><dt>Integrity</dt><dd>{version.launchProfile.kind === 'PaperNogui' ? 'Verified after exact build selection' : version.hasIntegrityMetadata ? 'Official SHA-1 and size' : 'Incomplete'}</dd></div>
+        <div><dt>Launch profile</dt><dd>{version.launchProfile.kind === 'Unknown' ? 'Not established' : version.launchProfile.kind === 'PaperNogui' ? 'Paper dedicated server' : version.launchProfile.kind === 'ModernEulaNogui' ? 'Modern dedicated server' : 'Legacy dedicated server'}</dd></div>
+        <div><dt>Certification</dt><dd>{version.certification.level === 'RuntimeCertified' ? 'Runtime certified' : version.certification.level === 'MetadataValidated' ? 'Metadata validated' : version.certification.level}</dd></div>
+      </dl>
+      {version.evidence.length > 0 && <div className={styles.evidence}><strong>Verified evidence</strong>{version.evidence.map(item => <span key={item}><Check size={12} />{item}</span>)}</div>}
+      <small className={styles.provenance}>{version.provenance}</small>
+    </details>
   </aside>;
 }

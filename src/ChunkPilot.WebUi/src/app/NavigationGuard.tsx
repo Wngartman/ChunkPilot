@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '../design-system/Primitives';
 
 interface Blocker { discard: () => void; detail: string; }
@@ -54,5 +54,7 @@ export function useUnsavedChangesGuard(active: boolean, discard: () => void, det
   const context = useContext(GuardContext);
   if (!context) throw new Error('NavigationGuardProvider is missing.');
   const register = context.register;
-  useEffect(() => active ? register({ discard, detail }) : undefined, [active, register, discard, detail]);
+  // A save and an immediate navigation can land in consecutive render frames.
+  // Keep the guard in sync with the visible dirty state before the next input.
+  useLayoutEffect(() => active ? register({ discard, detail }) : undefined, [active, register, discard, detail]);
 }

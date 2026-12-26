@@ -94,6 +94,12 @@ function AppContent() {
   const openServer = (server: ServerSummary) => {
     navigate(() => {
       runMeasuredNavigation('server-workspace', () => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('tab') || params.has('settings')) {
+          params.delete('tab');
+          params.delete('settings');
+          window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
+        }
         setServerRouteId(server.id);
         setRoute('servers');
         void useAppStore.getState().command('snapshot.selectServer', { serverId: server.id }).catch(() => {
@@ -111,20 +117,22 @@ function AppContent() {
   const followHelpDeepLink = (destination: HelpArticle['deepLinks'][number]['destination']) => {
     const selectedId = snapshot?.selectedServerId;
     if (!selectedId) return;
-    const params = new URLSearchParams(window.location.search);
-    params.set('page', 'servers');
-    if (destination === 'connectivity' || destination === 'resources' || destination === 'general') {
-      params.set('tab', 'settings');
-      params.set('settings', { resources: 'Resources', connectivity: 'Connectivity', general: 'General' }[destination]);
-    }
-    else { params.set('tab', destination); params.delete('settings'); }
-    window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
-    setServerRouteId(selectedId);
-    setRoute('servers');
+    navigate(() => {
+      const params = new URLSearchParams(window.location.search);
+      params.set('page', 'servers');
+      if (destination === 'connectivity' || destination === 'resources' || destination === 'general') {
+        params.set('tab', 'settings');
+        params.set('settings', { resources: 'Resources', connectivity: 'Connectivity', general: 'General' }[destination]);
+      }
+      else { params.set('tab', destination); params.delete('settings'); }
+      window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
+      setServerRouteId(selectedId);
+      setRoute('servers');
+    });
   };
-  let content = route === 'dashboard' ? <DashboardPage onServers={openLibrary} onOpenServer={openServer} onCreate={() => setRoute('create')} />
+  let content = route === 'dashboard' ? <DashboardPage onActivity={() => setRoute('activity')} onServers={openLibrary} onOpenServer={openServer} onCreate={() => setRoute('create')} />
     : route === 'servers' ? (selected ? <ServerWorkspace key={activeServerId!} serverId={activeServerId!} onOpenHelp={openHelp} /> : <ServersPage onOpenServer={openServer} onCreate={() => setRoute('create')} />)
-    : route === 'activity' ? <ActivityPage />
+    : route === 'activity' ? <ActivityPage onOpenServer={openServer} />
     : route === 'automation' ? <AutomationPage />
     : route === 'help' ? <HelpCenter standalone initialArticleId={helpArticleId} initialError={helpError} onDeepLink={followHelpDeepLink} />
     : route === 'settings' ? <SettingsPage initialCategory={settingsCategory} initialHelpArticleId={helpArticleId} onHelpDeepLink={followHelpDeepLink} />
