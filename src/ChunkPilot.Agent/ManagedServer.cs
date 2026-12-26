@@ -1297,6 +1297,9 @@ public sealed partial class ManagedServer : IAsyncDisposable
         }
         lifecycle.TransitionTo(ServerState.Starting);
         lastStartReachedReadiness = false;
+        lastCrashAnalysis = null;
+        lock (failureGate)
+            startupFailure = null;
         connectionEvidence = connectionEvidence with { Listener = new(), AtLaunch = new() };
         if (!File.Exists(Definition.Executable))
         {
@@ -1345,8 +1348,6 @@ public sealed partial class ManagedServer : IAsyncDisposable
 
         intentionalStop = false;
         lastError = "";
-        lock (failureGate)
-            startupFailure = null;
         // Nobody is connected to a server that has not started yet. Carrying the previous run's set
         // forward would show players as online who are not.
         ClearOnlinePlayers();
@@ -1373,6 +1374,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
         Process newProcess;
         var launchBinding = await ServerConnectionObserver.ReadSavedAsync(Definition, new SafeFileService(paths), cancellationToken).ConfigureAwait(false);
         connectionEvidence = new() { Saved = launchBinding, AtLaunch = launchBinding };
+        var launchedAt = DateTimeOffset.Now;
         try
         {
             ownedProcess = OwnedServerProcess.Start(startInfo);
@@ -1396,7 +1398,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
             samples.Clear();
         statistics.BeginProcessAttempt(newProcess.Id);
         lastPersistedStatistics = DateTimeOffset.MinValue;
-        startedAt = DateTimeOffset.Now;
+        startedAt = launchedAt;
         try
         {
             await store.UpsertProcessIdentityAsync(new ProcessIdentity
@@ -1700,11 +1702,13 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 if (GameServerRuntimeProfiles.For(Definition).TracksMinecraftJoinLeaveLines)
                     TrackPlayerPresence(line);
                 OfferToObservers(line);
+                if (TroubleshootingService.IsChat(line)) continue;
                 if (line.Contains("OutOfMemoryError", StringComparison.OrdinalIgnoreCase))
-                    RecordStartupFailure("Java ran out of memory while starting. Increase the server memory limit or reduce its workload.", 300);
-                if (line.Contains("FAILED TO BIND TO PORT", StringComparison.OrdinalIgnoreCase) ||
-                    line.Contains("Address already in use", StringComparison.OrdinalIgnoreCase))
+                    RecordStartupFailure("Java reported a memory allocation failure. Check the failure type in Overview before changing RAM.", 300);
+                if (line.Contains("Address already in use", StringComparison.OrdinalIgnoreCase))
                     RecordStartupFailure($"Port {Definition.Port} is already in use. Stop the other server or choose another port.", 400);
+                else if (line.Contains("FAILED TO BIND TO PORT", StringComparison.OrdinalIgnoreCase))
+                    RecordStartupFailure($"The server could not bind port {Definition.Port}. Check the local address and other listeners.", 350);
                 else if (KnownStartupFailure(line) is { } known)
                     RecordStartupFailure(known, 250);
             }
@@ -2360,7 +2364,8 @@ public sealed partial class ManagedServer : IAsyncDisposable
         {
             var evidence = new List<CrashEvidenceInput>();
             var consoleText = string.Join(Environment.NewLine,
-                console.Snapshot(500).Select(line => $"{line.Stream}: {line.Text}"));
+                console.Snapshot(500).Where(line => startedAt is null || line.Timestamp >= startedAt)
+                    .Select(line => $"{line.Stream}: {line.Text}"));
             if (!string.IsNullOrWhiteSpace(consoleText))
                 evidence.Add(new CrashEvidenceInput("Console tail", consoleText));
 
@@ -2404,6 +2409,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
             var report = CrashAnalysisService.Analyze(new CrashAnalysisInput
             {
                 ServerId = Definition.Id,
+                HeapLimitMb = Definition.MaximumRamMb,
                 ExitCode = exitCode,
                 ConfiguredPort = Definition.Port,
                 ReachedReadiness = lastStartReachedReadiness,
@@ -2463,7 +2469,8 @@ public sealed partial class ManagedServer : IAsyncDisposable
         {
             var root = Path.GetFullPath(Definition.RootPath);
             var path = Path.GetFullPath(Path.Combine(root, relativePath));
-            if (!IsSafeEvidencePath(root, path) || !File.Exists(path))
+            if (!IsSafeEvidencePath(root, path) || !File.Exists(path) ||
+                startedAt is { } start && File.GetLastWriteTimeUtc(path) < start.UtcDateTime)
                 return null;
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete, 16 * 1024,

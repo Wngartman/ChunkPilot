@@ -1,0 +1,11 @@
+.scan { display: grid; gap: 8px; padding: 10px 14px; border: 1px solid var(--cp-border); background: var(--cp-surface); border-radius: var(--cp-radius-lg); margin-bottom: 12px; }
+.scan .row > strong { margin-right: auto; }
+.scan p { color: var(--cp-text-secondary); margin: 4px 0; font-size: 13px; }
+.finding { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-block: 12px; border-top: 1px solid var(--cp-border); }
+.finding > div { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.network, .heap { display: grid; gap: 10px; min-width: 0; padding: 14px; }
+.network { border-top: 1px solid var(--cp-border); }
+.heap { background: var(--cp-surface); border: 1px solid var(--cp-selected-border); border-radius: var(--cp-radius-md); margin-top: 12px; justify-items: start; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.network p, .heap p { margin: 6px 0; font-size: 13px; color: var(--cp-text-secondary); line-height: 1.5; overflow-wrap: anywhere; }
+.heap p[role="alert"] { color: var(--cp-danger); }

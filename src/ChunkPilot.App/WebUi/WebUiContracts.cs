@@ -35,7 +35,7 @@ internal static class WebUiMethodPolicy
         "window.drag", "window.minimize", "window.toggleMaximize", "window.close",
         "servers.start", "servers.stop", "servers.restart", "servers.openFolder",
         "servers.deletePreflight", "servers.delete", "servers.createManagedCopy",
-        "diagnostics.openLogs", "diagnostics.bundle",
+        "diagnostics.openLogs", "diagnostics.bundle", "diagnostics.localConnection", "diagnostics.applyMemory", "diagnostics.scan", "diagnostics.suggestPort",
         "servers.import", "servers.rename", "servers.changeIcon",
         "appearance.chooseIcon", "appearance.editIcon",
         "console.send", "workspace.load", "files.openFolder", "files.navigate", "files.read", "files.write",

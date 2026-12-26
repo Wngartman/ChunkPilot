@@ -242,6 +242,11 @@ if (mode == "terraria")
     }
     return 0;
 }
+if (mode == "heap-crash")
+{
+    Console.Error.WriteLine("java.lang.OutOfMemoryError: Java heap space");
+    return 1;
+}
 if (mode == "immediate-crash")
 {
     Console.Error.WriteLine("Simulated startup crash");

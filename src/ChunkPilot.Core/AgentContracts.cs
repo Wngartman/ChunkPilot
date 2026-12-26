@@ -66,7 +66,8 @@ public sealed record ServerIconLibraryEntry(string Path, string Name, DateTimeOf
 public sealed record WhitelistPlayerRequest(Guid ServerId, string PlayerName);
 public sealed record InstallVersionsRequest(InstallSourceType SourceType, bool IncludeSnapshots = false);
 public sealed record ConnectionTestRequest(Guid ServerId, bool IncludeExternalProbe);
-public sealed record RamUpdateRequest(Guid ServerId, int MinimumRamMb, int MaximumRamMb);
+public sealed record RamUpdateRequest(Guid ServerId, int MinimumRamMb, int MaximumRamMb,
+    Guid? CrashReportId = null, int? ExpectedMaximumMb = null);
 public sealed record RenameServerRequest(Guid ServerId, string DisplayName);
 public sealed record ManagedJavaInstallRequest(int MajorVersion);
 public sealed record ManagedJavaRemoveRequest(Guid RuntimeId);

@@ -1,0 +1,481 @@
+[
+  {
+    "id": "terrain-seams",
+    "category": "Worlds",
+    "title": "Sharp cliffs or strange borders between biomes",
+    "aliases": [
+      "weird chunk generation between biomes",
+      "chunk seams",
+      "straight walls",
+      "terrain borders",
+      "broken world generation",
+      "worldgen"
+    ],
+    "signatures": [
+      "Biome border",
+      "Chunk boundary"
+    ],
+    "summary": "Older terrain can meet newly generated land after a generator, seed, datapack or version change. A straight edge alone does not prove corruption.",
+    "steps": [
+      "Record the dimension and coordinates. Ask a second player to check the exact spot after reconnecting.",
+      "Compare the first visit to that area with your update history, seed, world type and world generation packs.",
+      "Back up first. On a separate copy compare the same coordinates with the original generator and matching settings."
+    ],
+    "warning": "If builds cross the boundary, preserve both sides. Deleting chunks removes builds and entities as well as terrain.",
+    "destination": "backups",
+    "source": "terrain"
+  },
+  {
+    "id": "missing-chunks",
+    "category": "Worlds",
+    "title": "Chunks look invisible or fail to load",
+    "aliases": [
+      "holes in terrain",
+      "void",
+      "chunks not loading",
+      "missing chunks"
+    ],
+    "signatures": [
+      "Invisible chunks",
+      "Rendering holes"
+    ],
+    "summary": "Missing visuals can come from one client, a slow server or a region read error.",
+    "steps": [
+      "Reconnect and compare the same coordinates on another matching client.",
+      "Check Console for read failures or long ticks near the visit.",
+      "If only one client is affected, test its default renderer on a separate profile."
+    ],
+    "warning": "Avoid editing region files unless the problem reproduces server-side on a copy.",
+    "destination": "console",
+    "source": "terrain"
+  },
+  {
+    "id": "world-corruption-suspected",
+    "category": "Worlds",
+    "title": "A world or chunk could not be read",
+    "aliases": [
+      "corrupt world",
+      "region file",
+      "level.dat"
+    ],
+    "signatures": [
+      "Exception loading level",
+      "Failed to read chunk",
+      "Failed to load world",
+      "NBTException",
+      "World is corrupt"
+    ],
+    "summary": "A read error can come from damaged data, an incompatible version or a missing mod.",
+    "steps": [
+      "Stop and preserve the current folder and logs.",
+      "Note the exact region, dimension or file named in the first error.",
+      "Test a verified backup with the matching game, loader and pack in a separate directory."
+    ],
+    "warning": "Never delete a region or replace level.dat on the only copy.",
+    "destination": "backups",
+    "source": "update",
+    "code": "world.corrupt",
+    "confidence": 91
+  },
+  {
+    "id": "wrong-world-loaded",
+    "category": "Worlds",
+    "title": "The server opened an empty or different world",
+    "aliases": [
+      "lost builds",
+      "missing base",
+      "wrong save",
+      "world reset"
+    ],
+    "signatures": [
+      "Unexpected spawn",
+      "level-name"
+    ],
+    "summary": "The server may be using a new folder or a different dimension while the original save still exists.",
+    "steps": [
+      "Stop the server and preserve the whole directory.",
+      "Compare level-name with the folder containing the intended level.dat and region directory.",
+      "Test a copy with the correct folder and check a known build by coordinates."
+    ],
+    "warning": "Do not overwrite the new or old folder until the correct save is verified.",
+    "destination": "files",
+    "source": "properties"
+  },
+  {
+    "id": "world-lock",
+    "category": "Worlds",
+    "title": "Another process may own this world",
+    "aliases": [
+      "locked save",
+      "session.lock",
+      "already running"
+    ],
+    "signatures": [
+      "Failed to lock the world",
+      "another instance of Minecraft",
+      "session.lock is held",
+      "The process cannot access the file because another process has locked a portion of the file"
+    ],
+    "summary": "Minecraft could not obtain exclusive access to the save.",
+    "steps": [
+      "Check whether the world is open in single player, another server or a second launcher.",
+      "Stop the owner normally and wait for Java to exit.",
+      "Check access rights and retry only one instance."
+    ],
+    "warning": "A session.lock file by itself is normal. Do not remove a live lock.",
+    "destination": "console",
+    "source": "paper",
+    "code": "world.lock",
+    "confidence": 96
+  },
+  {
+    "id": "world-newer",
+    "category": "Worlds",
+    "title": "This world was saved by a newer version",
+    "aliases": [
+      "downgrade",
+      "newer world",
+      "incompatible save"
+    ],
+    "signatures": [
+      "saved in a newer version",
+      "world was created by a newer version",
+      "Chunk saved with newer version"
+    ],
+    "summary": "The selected runtime is older than the saved data.",
+    "steps": [
+      "Stop before generating or saving additional chunks.",
+      "Find the last version that saved the world successfully.",
+      "Use that version or restore a complete pre-upgrade backup on a copy."
+    ],
+    "warning": "Changing a version number inside the save does not safely convert it.",
+    "destination": "versions",
+    "source": "update",
+    "code": "world-newer",
+    "confidence": 98
+  },
+  {
+    "id": "world-registry",
+    "category": "Worlds",
+    "title": "The world expects missing mod content",
+    "aliases": [
+      "missing blocks",
+      "biome registry",
+      "unbound registry"
+    ],
+    "signatures": [
+      "Missing registry data",
+      "Unbound values in registry",
+      "Registry remapping failed",
+      "Missing mandatory registries"
+    ],
+    "summary": "A world depends on registered content that the current server cannot resolve.",
+    "steps": [
+      "Preserve the save before confirming any missing-content prompt.",
+      "Read the missing namespace and compare it with the prior pack and datapack versions.",
+      "Restore the matching content set on a copy and check existing chunks."
+    ],
+    "warning": "Loading and saving without a content mod can discard its blocks and items.",
+    "destination": "versions",
+    "source": "neo",
+    "code": "mod.registry",
+    "confidence": 94
+  },
+  {
+    "id": "world-datapack",
+    "category": "Worlds",
+    "title": "A datapack blocked world loading",
+    "aliases": [
+      "safe mode",
+      "worldgen datapack",
+      "data packs"
+    ],
+    "signatures": [
+      "Errors in currently selected datapacks prevented the world from loading",
+      "Failed to load registries due to above errors",
+      "Failed to load data packs",
+      "Errors in currently selected data packs prevented the world from loading"
+    ],
+    "summary": "A datapack or built-in registry definition conflicts with this world or game version.",
+    "steps": [
+      "Find the earliest named JSON, tag or namespace above the final error.",
+      "Compare the pack set and load order with the last working configuration.",
+      "Test the matching datapacks and game version on a copy."
+    ],
+    "warning": "Do not force safe mode on the original world when custom dimensions depend on a pack.",
+    "destination": "files",
+    "source": "update",
+    "code": "world-datapack",
+    "confidence": 97
+  },
+  {
+    "id": "world-dimension",
+    "category": "Worlds",
+    "title": "A dimension cannot be found",
+    "aliases": [
+      "nether missing",
+      "end missing",
+      "custom dimension"
+    ],
+    "signatures": [
+      "Unknown dimension",
+      "Unregistered dimension"
+    ],
+    "summary": "A saved dimension key or destination is unavailable in the current configuration.",
+    "steps": [
+      "Note the dimension ID and any recent loader change.",
+      "Check the corresponding mod, datapack and dimension folders.",
+      "Restore the matching setup on a clone and verify portal travel there."
+    ],
+    "warning": "Do not merge dimension folders from unrelated worlds.",
+    "destination": "files",
+    "source": "update",
+    "code": "world-dimension",
+    "confidence": 94
+  },
+  {
+    "id": "world-ticking-entity",
+    "category": "Worlds",
+    "title": "An entity failed during a tick",
+    "aliases": [
+      "mob crash",
+      "entity crash",
+      "player joins and crashes"
+    ],
+    "signatures": [
+      "Description: Ticking entity",
+      "Exception ticking world entities",
+      "Ticking player"
+    ],
+    "summary": "The crash report points to a mob, item or player update.",
+    "steps": [
+      "Copy the entity type, dimension and position from the crash report.",
+      "Check the first failing mod or plugin frame and compare its version.",
+      "Test the matching fix or an earlier backup on an isolated copy."
+    ],
+    "warning": "Do not run a global entity removal command. It can erase unrelated builds and pets.",
+    "destination": "backups",
+    "source": "paper",
+    "code": "world-ticking-entity",
+    "confidence": 97
+  },
+  {
+    "id": "world-ticking-block",
+    "category": "Worlds",
+    "title": "A block or machine crashed while updating",
+    "aliases": [
+      "tile entity",
+      "block entity",
+      "machine crash"
+    ],
+    "signatures": [
+      "Description: Ticking block entity",
+      "Description: Ticking tile entity",
+      "Exception ticking block"
+    ],
+    "summary": "A block at a particular location or the code handling it failed.",
+    "steps": [
+      "Record the block ID, coordinates and dimension from the report.",
+      "Compare the owning mod and its dependencies with the last working pack.",
+      "Reproduce on a backup and try the publisher’s compatible fix there."
+    ],
+    "warning": "Avoid clearing a whole region to remove a single block.",
+    "destination": "backups",
+    "source": "neo",
+    "code": "world-ticking-block",
+    "confidence": 98
+  },
+  {
+    "id": "world-generation-crash",
+    "category": "Worlds",
+    "title": "The server crashed generating terrain",
+    "aliases": [
+      "chunk generator",
+      "exploration crash",
+      "new biome"
+    ],
+    "signatures": [
+      "Exception generating new chunk",
+      "Feature order cycle found",
+      "Exception generating chunk",
+      "Error generating chunk"
+    ],
+    "summary": "Terrain generation failed while building new data. Conflicting features or a generator change may be involved.",
+    "steps": [
+      "Capture coordinates and the first feature or biome named in the report.",
+      "Compare worldgen mods, datapacks and configuration with the last good release.",
+      "Test a separate world with the same seed and settings using the intended pack."
+    ],
+    "warning": "Do not repeatedly explore into the failing area on the live save.",
+    "destination": "console",
+    "source": "terrain",
+    "code": "world-generation-crash",
+    "confidence": 96
+  },
+  {
+    "id": "world-save-failed",
+    "category": "Worlds",
+    "title": "The server could not finish saving",
+    "aliases": [
+      "save error",
+      "rollback after restart"
+    ],
+    "signatures": [
+      "Failed to save chunk",
+      "Failed to save level",
+      "Failed to save player data",
+      "Couldn't save chunk"
+    ],
+    "summary": "Recent changes may exist only in memory because a write did not complete.",
+    "steps": [
+      "Ask players to pause and check the storage error immediately above the failure.",
+      "Free space outside the server or resolve the named access problem.",
+      "Use a normal save and confirm success in Console before a planned restart."
+    ],
+    "warning": "Do not force-stop or overwrite the last verified backup with a partial save.",
+    "destination": "console",
+    "source": "update",
+    "code": "world-save-failed",
+    "confidence": 96
+  },
+  {
+    "id": "world-player-data",
+    "category": "Worlds",
+    "title": "A player lost inventory or progress",
+    "aliases": [
+      "empty inventory",
+      "achievements missing",
+      "playerdata",
+      "uuid changed"
+    ],
+    "signatures": [
+      "Missing player data",
+      "New player inventory"
+    ],
+    "summary": "The server may see a different account ID or be reading another world.",
+    "steps": [
+      "Check whether everyone or one account is affected.",
+      "Compare the world and account identity with the prior session and authentication configuration.",
+      "Inspect playerdata and advancements on a backup before considering a restore."
+    ],
+    "warning": "Never rename player records or switch off authentication to make an inventory appear.",
+    "destination": "players",
+    "source": "multiplayer"
+  },
+  {
+    "id": "world-spawn",
+    "category": "Worlds",
+    "title": "Players cannot break blocks near spawn",
+    "aliases": [
+      "spawn protection",
+      "cannot build",
+      "cant place blocks"
+    ],
+    "signatures": [
+      "spawn-protection",
+      "Protected spawn"
+    ],
+    "summary": "Spawn protection, game mode or a claims plugin can restrict building near one location.",
+    "steps": [
+      "Try building away from spawn with the same account.",
+      "Compare game mode and any land claims.",
+      "Review the spawn protection setting and change only the intended restriction."
+    ],
+    "warning": "Do not grant full operator rights as a building workaround.",
+    "destination": "files",
+    "source": "properties"
+  },
+  {
+    "id": "world-mobs",
+    "category": "Worlds",
+    "title": "Mobs or farms stopped working",
+    "aliases": [
+      "no monsters",
+      "empty farm",
+      "mob spawning"
+    ],
+    "signatures": [
+      "doMobSpawning",
+      "simulation-distance"
+    ],
+    "summary": "Difficulty, simulation distance, mob caps or server rules can change a farm’s behavior.",
+    "steps": [
+      "Check difficulty, mob spawning rules and whether a player is nearby.",
+      "Compare simulation distance and any optimization plugins with the last working setup.",
+      "Test one rule at a time on a copy with the same player positions."
+    ],
+    "warning": "Changing global mob limits can reduce performance for everyone.",
+    "destination": "files",
+    "source": "properties"
+  },
+  {
+    "id": "world-border",
+    "category": "Worlds",
+    "title": "Players hit a wall or cannot teleport",
+    "aliases": [
+      "world border",
+      "outside world",
+      "coordinates"
+    ],
+    "signatures": [
+      "outside of the world border",
+      "outside of the world"
+    ],
+    "summary": "The target location may be beyond the configured border or valid build area.",
+    "steps": [
+      "Check dimension and coordinates.",
+      "Compare the border location and size with the intended map.",
+      "Test an allowed nearby destination before changing the border."
+    ],
+    "warning": "Expanding a border can trigger large amounts of new generation.",
+    "destination": "console",
+    "source": "properties"
+  },
+  {
+    "id": "world-seed",
+    "category": "Worlds",
+    "title": "The same seed gives different terrain",
+    "aliases": [
+      "wrong seed",
+      "seed map",
+      "structures missing"
+    ],
+    "signatures": [
+      "level-seed",
+      "level-type"
+    ],
+    "summary": "Seeds reproduce terrain only under matching generation rules. Existing chunks keep their saved terrain.",
+    "steps": [
+      "Compare the exact game edition, version and seed.",
+      "Compare the generator preset, structures, mods and datapacks.",
+      "Create a separate test world and compare the same coordinates."
+    ],
+    "warning": "Changing level-seed does not recreate already saved chunks.",
+    "destination": "files",
+    "source": "terrain"
+  },
+  {
+    "id": "world-import",
+    "category": "Worlds",
+    "title": "Import a folder or ZIP without losing the save",
+    "aliases": [
+      "upload world",
+      "move singleplayer",
+      "world zip",
+      "missing level.dat"
+    ],
+    "signatures": [
+      "level.dat not found",
+      "Multiple worlds found"
+    ],
+    "summary": "An import needs one identifiable Java world and compatible game content.",
+    "steps": [
+      "Keep the original and locate the folder containing level.dat.",
+      "Choose Upload World during creation and select that folder or a ZIP of the world.",
+      "Use the matching game and pack, then verify a known build on the copy."
+    ],
+    "warning": "Do not import a client installation, a Bedrock save or a multi-world backup as one Java world.",
+    "destination": "files",
+    "source": "update"
+  }
+]

@@ -1,0 +1,446 @@
+[
+  {
+    "id": "port-binding-failed",
+    "category": "Networking",
+    "title": "The server port is already in use",
+    "aliases": [
+      "failed to bind to port",
+      "port conflict",
+      "port occupied"
+    ],
+    "signatures": [
+      "Address already in use",
+      "port is already in use",
+      "Port already in use"
+    ],
+    "summary": "Another listener may be using this server’s port.",
+    "steps": [
+      "Check whether another running server uses the same port (server-port in server.properties).",
+      "Stop the duplicate or open Settings → General. With the server stopped, select Find a free port and review it before saving.",
+      "Restart once and check the address in Share."
+    ],
+    "warning": "Do not terminate an unidentified process or change router rules to solve a local conflict.",
+    "destination": "general",
+    "source": "properties",
+    "code": "port.conflict",
+    "confidence": 99
+  },
+  {
+    "id": "network-bind-failed",
+    "category": "Networking",
+    "title": "The server could not bind its local address",
+    "aliases": [
+      "wrong ip",
+      "server-ip",
+      "bindexception"
+    ],
+    "signatures": [
+      "Cannot assign requested address",
+      "Can't assign requested address",
+      "Could not bind to a host"
+    ],
+    "summary": "The configured address may belong to an old adapter, a VPN or a different machine.",
+    "steps": [
+      "Compare the configured binding with the PC’s current network.",
+      "Choose the intended scope in Connectivity and review the resulting address.",
+      "Start again and test locally first."
+    ],
+    "warning": "Keep a private server bound to this computer. A public address usually belongs to the router.",
+    "destination": "connectivity",
+    "source": "properties",
+    "code": "network.bind",
+    "confidence": 98
+  },
+  {
+    "id": "network-bind-unspecified",
+    "category": "Networking",
+    "title": "Minecraft could not open its listener",
+    "aliases": [
+      "bind failed",
+      "socket error"
+    ],
+    "signatures": [
+      "FAILED TO BIND TO PORT",
+      "java.net.BindException"
+    ],
+    "summary": "The bind failed. The next exception distinguishes an occupied port from an invalid address or denied access.",
+    "steps": [
+      "Read the next line after the bind message.",
+      "Compare the port with other servers and the address with this computer.",
+      "Correct only the conflicting setting and start once."
+    ],
+    "warning": "A bind failure alone does not establish that a port is occupied.",
+    "destination": "console",
+    "source": "properties",
+    "code": "network-bind-unspecified",
+    "confidence": 86
+  },
+  {
+    "id": "lan-connection-fails",
+    "category": "Networking",
+    "title": "Friends on the same Wi-Fi cannot join",
+    "aliases": [
+      "local network",
+      "lan",
+      "local works",
+      "wifi"
+    ],
+    "signatures": [
+      "LAN unavailable",
+      "This computer only"
+    ],
+    "summary": "The server may be listening only on localhost, or the devices may be isolated.",
+    "steps": [
+      "Run the local test on the host.",
+      "Use the LAN address and port shown in Share on the second device.",
+      "Check guest Wi-Fi isolation and the Windows network profile."
+    ],
+    "warning": "Do not open an internet port for a home network game.",
+    "destination": "connectivity",
+    "source": "firewall"
+  },
+  {
+    "id": "windows-firewall-needs-attention",
+    "category": "Networking",
+    "title": "Windows Firewall needs attention",
+    "aliases": [
+      "blocked firewall",
+      "allow java",
+      "policy"
+    ],
+    "signatures": [
+      "Blocked by policy",
+      "Firewall access needs attention"
+    ],
+    "summary": "A rule may target the wrong executable, port or network profile.",
+    "steps": [
+      "Confirm local status first.",
+      "Review the exact program, port and profile under Connectivity.",
+      "Approve a narrow rule only for the intended network and retest from another device."
+    ],
+    "warning": "Keep the firewall on. An organization policy may require administrator help.",
+    "destination": "connectivity",
+    "source": "firewall"
+  },
+  {
+    "id": "router-port-forwarding-needs-attention",
+    "category": "Networking",
+    "title": "Automatic port forwarding did not finish",
+    "aliases": [
+      "upnp",
+      "pcp",
+      "nat-pmp",
+      "router did not answer",
+      "automatic setup"
+    ],
+    "signatures": [
+      "Automatic setup unavailable",
+      "GatewayDidNotRespond",
+      "Router did not answer"
+    ],
+    "summary": "The gateway may not offer the requested protocol or may have missed the check.",
+    "steps": [
+      "Verify LAN access and the active gateway.",
+      "Retry discovery once on your normal network.",
+      "If unsupported, review a single manual TCP mapping to this PC only if your ISP provides inbound access."
+    ],
+    "warning": "A silent gateway proves neither a closed port nor shared addressing. Avoid DMZ mode.",
+    "destination": "connectivity",
+    "source": "firewall"
+  },
+  {
+    "id": "cgnat-or-double-nat",
+    "category": "Networking",
+    "title": "The public address may be shared",
+    "aliases": [
+      "cgnat",
+      "double nat",
+      "carrier grade nat",
+      "shared ip"
+    ],
+    "signatures": [
+      "Shared Address Space",
+      "Double NAT"
+    ],
+    "summary": "An upstream router or provider may control a second address translation layer.",
+    "steps": [
+      "Check whether there are two routers at home.",
+      "Compare the router WAN address privately with the provider’s assigned address.",
+      "Ask the provider about inbound IPv4 or use a private overlay your friends trust."
+    ],
+    "warning": "A 100.64.0.0–100.127.255.255 address suggests shared space. A local rule cannot open the upstream network.",
+    "destination": "connectivity",
+    "source": "star"
+  },
+  {
+    "id": "starlink-and-shared-internet",
+    "category": "Networking",
+    "title": "Hosting on Starlink or a shared connection",
+    "aliases": [
+      "starlink",
+      "satellite internet",
+      "star link"
+    ],
+    "signatures": [
+      "Starlink",
+      "Shared IPv4"
+    ],
+    "summary": "Starlink’s default IPv4 service uses shared addressing. Router capabilities also depend on the hardware.",
+    "steps": [
+      "Test localhost, then a second device at home.",
+      "Verify your current address policy and router support with Starlink.",
+      "If inbound access is unavailable, consider a private network shared with your players or hosted service."
+    ],
+    "warning": "Bypass mode alone does not give you a public IPv4 address.",
+    "destination": "connectivity",
+    "source": "star"
+  },
+  {
+    "id": "connection-refused-or-timed-out",
+    "category": "Networking",
+    "title": "A connection was refused",
+    "aliases": [
+      "refused",
+      "getsockopt",
+      "no connection"
+    ],
+    "signatures": [
+      "Connection refused",
+      "actively refused it"
+    ],
+    "summary": "A connection reached a destination that rejected it. The log may describe an outgoing service instead of a player joining.",
+    "steps": [
+      "Identify which host and port failed.",
+      "For a player connection, run the local test and confirm readiness.",
+      "Check the current address in Share and retry on the LAN."
+    ],
+    "warning": "Do not expose a new port before identifying the destination.",
+    "destination": "connectivity",
+    "source": "multiplayer",
+    "code": "connection-refused-or-timed-out",
+    "confidence": 74
+  },
+  {
+    "id": "connection-timeout",
+    "category": "Networking",
+    "title": "A connection timed out",
+    "aliases": [
+      "timed out",
+      "can't connect",
+      "cant join friends",
+      "timeout"
+    ],
+    "signatures": [
+      "Connection timed out",
+      "ConnectTimeoutException",
+      "ReadTimeoutException"
+    ],
+    "summary": "A request received no timely reply. Either the path or the destination may be stalled.",
+    "steps": [
+      "Check whether all players are affected.",
+      "Compare a local test, a LAN join and a remote join.",
+      "Check for a server stall at the same time or a changed public address."
+    ],
+    "warning": "A timeout alone cannot identify a firewall or router fault.",
+    "destination": "connectivity",
+    "source": "multiplayer",
+    "code": "connection-timeout",
+    "confidence": 70
+  },
+  {
+    "id": "network-dns",
+    "category": "Networking",
+    "title": "A host name could not be resolved",
+    "aliases": [
+      "unknown host",
+      "dns",
+      "domain"
+    ],
+    "signatures": [
+      "UnknownHostException",
+      "No such host is known",
+      "Temporary failure in name resolution"
+    ],
+    "summary": "The computer could not translate a host name into an address.",
+    "steps": [
+      "Check the exact name for typos and omit any web URL prefix from the server address.",
+      "Compare the domain with the known server address privately.",
+      "If a provider name failed, check its service status and retry later."
+    ],
+    "warning": "Do not change authentication settings to work around DNS failure.",
+    "destination": "connectivity",
+    "source": "multiplayer",
+    "code": "network-dns",
+    "confidence": 86
+  },
+  {
+    "id": "network-reset",
+    "category": "Networking",
+    "title": "Players disconnect unexpectedly",
+    "aliases": [
+      "kicked",
+      "disconnect",
+      "connection lost"
+    ],
+    "signatures": [
+      "Connection reset by peer",
+      "An existing connection was forcibly closed",
+      "Broken pipe"
+    ],
+    "summary": "A connection ended abruptly. One client dropping is different from the whole server freezing.",
+    "steps": [
+      "Compare the disconnect time with the server console.",
+      "Check whether players on different networks dropped together.",
+      "Test a wired connection or a clean matching client and compare behavior."
+    ],
+    "warning": "One reset does not prove an attack or a server crash.",
+    "destination": "console",
+    "source": "multiplayer",
+    "code": "network-reset",
+    "confidence": 70
+  },
+  {
+    "id": "network-proxy",
+    "category": "Networking",
+    "title": "The proxy and backend disagree",
+    "aliases": [
+      "velocity",
+      "bungeecord",
+      "forwarding"
+    ],
+    "signatures": [
+      "Unable to authenticate with the proxy",
+      "If you wish to use IP forwarding",
+      "requires you to connect with Velocity"
+    ],
+    "summary": "The backend expects a proxy handshake or a different forwarding mode.",
+    "steps": [
+      "Confirm players are using the proxy address.",
+      "Compare the supported forwarding mode on both sides.",
+      "Have the administrator verify the matching secret locally and isolate the backend."
+    ],
+    "warning": "Never post a forwarding secret or expose the backend directly.",
+    "destination": "connectivity",
+    "source": "proxy",
+    "code": "network-proxy",
+    "confidence": 92
+  },
+  {
+    "id": "network-rcon",
+    "category": "Networking",
+    "title": "The remote console failed to start",
+    "aliases": [
+      "rcon",
+      "remote admin"
+    ],
+    "signatures": [
+      "Failed to start RCON",
+      "No rcon password set"
+    ],
+    "summary": "Remote console setup failed independently of the normal game listener.",
+    "steps": [
+      "Check if the server itself reached readiness.",
+      "Use ChunkPilot’s local Console for administration.",
+      "If RCON is intentionally used, review its separate port and credentials privately."
+    ],
+    "warning": "Never forward the remote console port to players.",
+    "destination": "console",
+    "source": "properties",
+    "code": "network-rcon",
+    "confidence": 88
+  },
+  {
+    "id": "network-status",
+    "category": "Networking",
+    "title": "The server list shows offline but joining works",
+    "aliases": [
+      "no ping",
+      "status disabled",
+      "ping failed"
+    ],
+    "signatures": [
+      "Status unavailable",
+      "enable-status=false"
+    ],
+    "summary": "The server list uses a status request that can be disabled or filtered independently of joining.",
+    "steps": [
+      "Check whether a matching client can actually join.",
+      "Inspect enable-status in server.properties.",
+      "Check proxy status forwarding and refresh the server list."
+    ],
+    "warning": "A failed status probe does not prove the game process is offline.",
+    "destination": "connectivity",
+    "source": "properties"
+  },
+  {
+    "id": "network-public",
+    "category": "Networking",
+    "title": "LAN works but internet players cannot join",
+    "aliases": [
+      "port closed",
+      "public ip",
+      "outside network",
+      "external probe"
+    ],
+    "signatures": [
+      "External check inconclusive",
+      "Not externally verified"
+    ],
+    "summary": "The home network works, but the public path has not been established.",
+    "steps": [
+      "Compare the game port with the router’s external and internal ports.",
+      "Check whether the provider allows inbound traffic.",
+      "Ask a trusted player on a different network to test the current address."
+    ],
+    "warning": "A local test or successful mapping cannot prove public reachability.",
+    "destination": "connectivity",
+    "source": "firewall"
+  },
+  {
+    "id": "network-hairpin",
+    "category": "Networking",
+    "title": "The public address only fails at home",
+    "aliases": [
+      "nat loopback",
+      "hairpin",
+      "friends can join but i cant"
+    ],
+    "signatures": [
+      "Public address fails on LAN"
+    ],
+    "summary": "Some routers do not send connections to their own public address back inside the network.",
+    "steps": [
+      "Join from the host using its local address.",
+      "Use the LAN address on the same network.",
+      "Compare with one test from outside the home."
+    ],
+    "warning": "Do not rebuild a working port mapping just for an inside test.",
+    "destination": "connectivity",
+    "source": "multiplayer"
+  },
+  {
+    "id": "network-lease",
+    "category": "Networking",
+    "title": "Sharing stopped after a router restart",
+    "aliases": [
+      "lease expired",
+      "router changed",
+      "gateway changed",
+      "router lease"
+    ],
+    "signatures": [
+      "Mapping expired",
+      "Lease expired",
+      "Gateway changed"
+    ],
+    "summary": "The router may have lost a temporary mapping or reassigned the host’s LAN address.",
+    "steps": [
+      "Check the PC’s new LAN address.",
+      "Recheck the existing mapping in Connectivity.",
+      "Renew only the intended entry after comparing its address and port."
+    ],
+    "warning": "Do not overwrite an entry owned by another device.",
+    "destination": "connectivity",
+    "source": "firewall"
+  }
+]

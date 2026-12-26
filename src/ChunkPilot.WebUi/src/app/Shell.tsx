@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { Activity, History as CalendarClock, Gauge, Minus, Plus, Server, Settings, Square, X } from '../design-system/Icons';
+import { Activity, CircleHelp, History as CalendarClock, Gauge, Minus, Plus, Server, Settings, Square, X } from '../design-system/Icons';
 import type { BridgeMethod, ServerSummary } from '../bridge/types';
 import { useAppStore } from '../state/store';
 import styles from './Shell.module.css';
 
-export type GlobalRoute = 'dashboard' | 'servers' | 'automation' | 'activity' | 'settings' | 'create' | 'gallery';
+export type GlobalRoute = 'dashboard' | 'servers' | 'automation' | 'activity' | 'settings' | 'create' | 'gallery' | 'help';
 
 interface ShellProps {
   route: GlobalRoute;
   activeServerId: string | null;
-  onRoute: (route: GlobalRoute) => void;
+  onRoute: (route: GlobalRoute, error?: string) => void;
   onOpenServer: (server: ServerSummary) => void;
   onOpenLibrary: () => void;
   children: ReactNode;
@@ -26,7 +26,8 @@ export function Shell({ route, activeServerId, onRoute, onOpenServer, onOpenLibr
     { id: 'servers' as const, label: 'Servers', icon: Server },
     { id: 'automation' as const, label: 'Automation', icon: CalendarClock },
     { id: 'activity' as const, label: 'Activity', icon: Activity },
-    { id: 'settings' as const, label: 'Settings', icon: Settings }
+    { id: 'settings' as const, label: 'Settings', icon: Settings },
+    { id: 'help' as const, label: 'Help', icon: CircleHelp }
   ];
   const windowCommand = (method: BridgeMethod) => { void command(method).catch(() => undefined); };
   useLayoutEffect(() => {
@@ -60,6 +61,10 @@ export function Shell({ route, activeServerId, onRoute, onOpenServer, onOpenLibr
       <div className={styles.sidebarFooter}><span className={styles.agentState} data-connected={snapshot?.agentConnected}><i />{snapshot?.agentConnected ? 'Ready' : 'Service unavailable'}</span><small>ChunkPilot{snapshot?.appVersion ? ` ${snapshot.appVersion}` : ''}</small></div>
     </aside>
     <main ref={workspace} className={styles.workspace}><div className={styles.page}>{children}</div></main>
-    {error && <div className={styles.errorBar} role="alert"><span>{error}</span><button className={styles.windowControl} aria-label="Dismiss error" onClick={clearError}><X size={16} /></button></div>}
+    {error && <div className={styles.errorBar} role="alert">
+      <span>{error}</span>
+      {route !== 'help' && <button className={styles.errorHelp} onClick={() => onRoute('help', error)}>Find a fix</button>}
+      <button className={styles.windowControl} aria-label="Dismiss error" onClick={clearError}><X size={16} /></button>
+    </div>}
   </div>;
 }

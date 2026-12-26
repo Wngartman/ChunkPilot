@@ -1,0 +1,273 @@
+[
+  {
+    "id": "server-stopped-unexpectedly",
+    "category": "Startup",
+    "title": "The server stopped unexpectedly",
+    "aliases": [
+      "exit code 1",
+      "crash",
+      "keeps closing",
+      "starts then stops"
+    ],
+    "signatures": [
+      "Process exited unexpectedly",
+      "Exit code 1"
+    ],
+    "summary": "An exit code says the process ended. The first specific error usually tells you why.",
+    "steps": [
+      "Pause scheduled restarts while investigating.",
+      "In Console, find the first exception above the shutdown messages and expand its causes.",
+      "Search here for that line or compare with the last successful start."
+    ],
+    "warning": "Keep the crash report and a backup before trying changes.",
+    "destination": "console",
+    "source": "paper"
+  },
+  {
+    "id": "minecraft-eula-not-accepted",
+    "category": "Startup",
+    "title": "Minecraft is waiting for EULA acceptance",
+    "aliases": [
+      "license",
+      "license agreement",
+      "agree"
+    ],
+    "signatures": [
+      "You need to agree to the EULA",
+      "eula=false"
+    ],
+    "summary": "The server stops until its owner accepts the Minecraft EULA.",
+    "steps": [
+      "Read the agreement linked below.",
+      "If you agree, use the creation prompt or edit eula.txt in the correct server folder while stopped.",
+      "Start again and check for the readiness message."
+    ],
+    "warning": "Only the owner should decide whether to accept the agreement.",
+    "destination": "files",
+    "source": "eula",
+    "code": "eula.rejected",
+    "confidence": 99
+  },
+  {
+    "id": "server-jar-invalid",
+    "category": "Startup",
+    "title": "Java cannot open the server JAR",
+    "aliases": [
+      "missing server jar",
+      "invalid jar",
+      "file not found"
+    ],
+    "signatures": [
+      "Unable to access jarfile",
+      "Invalid or corrupt jarfile",
+      "no main manifest attribute"
+    ],
+    "summary": "Java could not run the selected file. A bad path, partial download or installer JAR can cause this.",
+    "steps": [
+      "Compare the file name in Console with Files.",
+      "Check the installed server build in Versions.",
+      "Restore the exact dedicated server package from its publisher and retry."
+    ],
+    "warning": "Keep the original world. Never substitute a random mirror or the game client.",
+    "destination": "versions",
+    "source": "start",
+    "code": "jar.invalid",
+    "confidence": 93
+  },
+  {
+    "id": "server-executable",
+    "category": "Startup",
+    "title": "The launch program is missing",
+    "aliases": [
+      "java.exe missing",
+      "deleted java",
+      "path moved"
+    ],
+    "signatures": [
+      "Launch executable does not exist",
+      "Cannot run program \"java\""
+    ],
+    "summary": "The configured Java or launcher file is unavailable at its saved location.",
+    "steps": [
+      "Check whether a drive letter or folder changed.",
+      "Verify the Java installation required by this release.",
+      "Restore the missing runtime or reselect the correct executable before starting."
+    ],
+    "warning": "Do not replace a managed launcher with a downloaded script.",
+    "destination": "console",
+    "source": "start",
+    "code": "server-executable",
+    "confidence": 98
+  },
+  {
+    "id": "server-folder",
+    "category": "Startup",
+    "title": "The server folder is missing",
+    "aliases": [
+      "directory moved",
+      "drive missing"
+    ],
+    "signatures": [
+      "Working directory does not exist",
+      "The system cannot find the path specified"
+    ],
+    "summary": "The configured folder or a required subfolder cannot be reached.",
+    "steps": [
+      "Check the exact path and drive in the error.",
+      "Reconnect the disk or finish syncing files locally.",
+      "Compare the server root with the one containing your world and settings."
+    ],
+    "warning": "Do not let an empty folder become your new live world.",
+    "destination": "files",
+    "source": "paper",
+    "code": "server-folder",
+    "confidence": 98
+  },
+  {
+    "id": "startup-timeout",
+    "category": "Startup",
+    "title": "Startup took longer than expected",
+    "aliases": [
+      "stuck on starting",
+      "loading forever"
+    ],
+    "signatures": [
+      "Startup timeout expired",
+      "Timed out waiting for server readiness"
+    ],
+    "summary": "ChunkPilot did not see the ready message in time. A large pack may still be preparing its world.",
+    "steps": [
+      "Check whether Console is still advancing.",
+      "Look for a repeated exception or a stalled installer.",
+      "Wait for a clear ready or failed state before retrying."
+    ],
+    "warning": "Do not start a second process against the same world.",
+    "destination": "console",
+    "source": "neo",
+    "code": "startup-timeout",
+    "confidence": 85
+  },
+  {
+    "id": "server-main-class",
+    "category": "Startup",
+    "title": "Java cannot find the launch class",
+    "aliases": [
+      "libraries missing",
+      "classpath"
+    ],
+    "signatures": [
+      "Could not find or load main class",
+      "Could not find main class"
+    ],
+    "summary": "The launch arguments point at a missing class, the wrong loader or an unsupported argument file.",
+    "steps": [
+      "Read the exact class or @file in the error.",
+      "Compare the Java version and launch file with the loader requirements.",
+      "Reinstall the matching server distribution in a separate folder and compare libraries."
+    ],
+    "warning": "Keep the original launch files and do not copy random libraries across versions.",
+    "destination": "versions",
+    "source": "neoFaq",
+    "code": "server-main-class",
+    "confidence": 96
+  },
+  {
+    "id": "launch-args-file",
+    "category": "Startup",
+    "title": "A loader argument file is missing",
+    "aliases": [
+      "win_args.txt",
+      "user_jvm_args.txt"
+    ],
+    "signatures": [
+      "could not open `win_args.txt",
+      "could not open `user_jvm_args.txt",
+      "Error: could not open `"
+    ],
+    "summary": "The launcher expects a text file that describes the loader libraries or JVM settings.",
+    "steps": [
+      "Identify the exact missing file in Console.",
+      "Check that the instance includes the matching loader libraries directory.",
+      "Rebuild the exact loader in a clean test folder and compare its generated files."
+    ],
+    "warning": "An empty replacement file can hide an incomplete installation.",
+    "destination": "files",
+    "source": "neo",
+    "code": "launch-args-file",
+    "confidence": 97
+  },
+  {
+    "id": "launch-validation",
+    "category": "Startup",
+    "title": "A downloaded file failed verification",
+    "aliases": [
+      "hash mismatch",
+      "corrupt download",
+      "integrity"
+    ],
+    "signatures": [
+      "Checksum mismatch",
+      "Hash mismatch",
+      "failed integrity verification"
+    ],
+    "summary": "The downloaded bytes do not match the expected file. A partial download or changed release is possible.",
+    "steps": [
+      "Record the exact project, file and version.",
+      "Check available disk space and retry once on a stable connection.",
+      "If it repeats, compare the file ID with the publisher’s current listing."
+    ],
+    "warning": "Do not disable verification or install the failed file.",
+    "destination": "versions",
+    "source": "pack",
+    "code": "launch-validation",
+    "confidence": 91
+  },
+  {
+    "id": "zip-invalid",
+    "category": "Startup",
+    "title": "An archive cannot be read",
+    "aliases": [
+      "broken zip",
+      "truncated archive",
+      "bad jar"
+    ],
+    "signatures": [
+      "zip END header not found",
+      "invalid LOC header",
+      "invalid CEN header"
+    ],
+    "summary": "An installer, mod or world archive appears incomplete or has the wrong format.",
+    "steps": [
+      "Identify the named file and check its size.",
+      "Test opening a copy as an archive without executing anything.",
+      "Recreate the export or fetch the same release again."
+    ],
+    "warning": "Keep the only copy of a world even if it fails validation.",
+    "destination": "files",
+    "source": "pack",
+    "code": "zip-invalid",
+    "confidence": 92
+  },
+  {
+    "id": "startup-restart-loop",
+    "category": "Startup",
+    "title": "The server keeps restarting",
+    "aliases": [
+      "crash loop",
+      "automatic restart every minute"
+    ],
+    "signatures": [
+      "Restart limit reached",
+      "Restart scheduled"
+    ],
+    "summary": "A schedule or crash recovery policy may be repeating an underlying failure.",
+    "steps": [
+      "Check Activity for the first failed start and its time.",
+      "Pause the matching schedule and wait for the process to stop.",
+      "Fix the first error before testing a single manual start."
+    ],
+    "warning": "Do not raise the restart limit to mask a crash loop.",
+    "destination": "console",
+    "source": "paper"
+  }
+]

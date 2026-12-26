@@ -94,7 +94,7 @@ internal sealed class WebUiSnapshotMapper
             servers = viewModel.Servers.Select(server => MapServer(server, host, viewModel, selectedId, detailsReady)).ToArray(),
             connectivity = detailsReady ? MapConnectivity(viewModel, selectedId) : null,
             playerAccess = detailsReady ? MapPlayerAccess(viewModel, selectedId) : null,
-            issues = detailsReady ? MapHealthIssues(viewModel, selected) : [],
+            issues = detailsReady ? MapHealthIssues(viewModel, selected, console) : [],
             console,
             players = viewModel.PlayerRows.Where(_ => detailsReady).Select(player => new
             {
@@ -391,6 +391,7 @@ internal sealed class WebUiSnapshotMapper
             crashAnalysis = server.LastCrashAnalysis is null ? null : new
             {
                 reportId = server.LastCrashAnalysis.ReportId,
+                memoryOffer = isSelected && selectedDetailsReady ? MemoryOffer(viewModel, server) : null,
                 analyzedAt = server.LastCrashAnalysis.AnalyzedAt,
                 exitCode = server.LastCrashAnalysis.ExitCode,
                 code = server.LastCrashAnalysis.Code,
@@ -615,46 +616,91 @@ internal sealed class WebUiSnapshotMapper
         };
     }
 
-    private static IReadOnlyList<WebUiHealthIssue> MapHealthIssues(MainViewModel viewModel, ServerSnapshot? server)
+    internal static CrashMemoryOffer? MemoryOffer(MainViewModel viewModel, ServerSnapshot server)
     {
-        if (server is null)
-            return [];
-        var issues = new List<WebUiHealthIssue>(2);
-        if (server.State is ServerState.Crashed or ServerState.Unresponsive && server.LastCrashAnalysis is { } crash)
-        {
-            var articleId = crash.Code switch
-            {
-                "java.memory" => "java-heap-out-of-memory",
-                "java.version" => "java-runtime-mismatch",
-                "port.conflict" or "network.bind" => "port-binding-failed",
-                "server.watchdog" => "server-watchdog-timeout",
-                _ => "server-stopped-unexpectedly"
-            };
-            issues.Add(new WebUiHealthIssue(
-                $"crash:{articleId}", server.Definition.Id, articleId, "startup", "error",
-                crash.Title, crash.Summary,
-                crash.Evidence.Count > 0 ? crash.Evidence[0].Excerpt : crash.Summary,
-                crash.AnalyzedAt, crash.AnalyzedAt,
-                $"{crash.ReportId:N}:{crash.Code}:{crash.AnalyzedAt:O}", "openConsole", true));
-        }
+        if (server.State != ServerState.Crashed) return null;
+        var activeLimits = viewModel.Servers.Where(item => item.Definition.Id != server.Definition.Id &&
+            item.State is not (ServerState.Stopped or ServerState.Crashed)).Sum(item => item.Definition.MaximumRamMb);
+        return CrashMemoryAdvice.Recommend(server, viewModel.Dashboard.Host, activeLimits);
+    }
 
+    private (Guid Id, long Sequence, long Time, DateTimeOffset? Start, string Error, bool Ready, int Port)? healthKey;
+    private TroubleshootingReport? healthMatches;
+
+    private IReadOnlyList<WebUiHealthIssue> MapHealthIssues(MainViewModel viewModel, ServerSnapshot? server,
+        IReadOnlyList<ConsoleLine> console)
+    {
+        if (server is null) return [];
+        var id = server.Definition.Id;
+        var issues = new List<WebUiHealthIssue>(4);
+        var now = DateTimeOffset.UtcNow;
         var running = server.State is ServerState.Running or ServerState.Starting or ServerState.Restarting;
-        if (running && viewModel.SelectedNetworkMode == NetworkMode.PortForwarding)
+        var crashed = server.State is ServerState.Crashed or ServerState.Unresponsive;
+        if (crashed && server.LastCrashAnalysis is { } crash && crash.ServerId == id &&
+            (server.StartedAt is null || crash.AnalyzedAt >= server.StartedAt))
         {
-            var routerProblem = viewModel.RouterMapping.Phase is RouterMappingPhase.Conflict or
-                RouterMappingPhase.NeedsAttention or RouterMappingPhase.Unavailable or RouterMappingPhase.Undetermined;
-            var firewallProblem = viewModel.FirewallAccess.Phase is FirewallAccessPhase.NeedsAttention or
-                FirewallAccessPhase.Stale or FirewallAccessPhase.BlockedByPolicy or FirewallAccessPhase.OwnershipConflict;
-            if (routerProblem || firewallProblem)
+            var articleId = TroubleshootingService.GuideFor(crash.Code);
+            issues.Add(new WebUiHealthIssue(
+                $"crash:{articleId}", id, articleId, "startup", "error", crash.Title, crash.Summary,
+                crash.Evidence.Count > 0 ? crash.Evidence[0].Excerpt : crash.Summary,
+                crash.AnalyzedAt, crash.AnalyzedAt, $"{crash.ReportId:N}:{crash.Code}", "openConsole", true));
+        }
+        else if (crashed || running && server.StartedAt is not null)
+        {
+            // Snapshot refreshes are frequent. Only revisit the bounded tail on fresh output or expiry.
+            var last = console.Count > 0 ? console[^1] : null;
+            var key = (id, last?.Sequence ?? 0, now.ToUnixTimeSeconds() / 30, server.StartedAt, crashed ? server.LastError : "",
+                server.LastStartReachedReadiness, server.Definition.Port);
+            if (healthKey != key || healthMatches is null)
             {
-                var observed = viewModel.RouterMapping.LastCheckedAt ?? viewModel.FirewallAccess.LastCheckedAt ?? DateTimeOffset.UtcNow;
-                var phase = routerProblem ? viewModel.RouterMapping.Phase.ToString() : viewModel.FirewallAccess.Phase.ToString();
-                var evidence = routerProblem ? viewModel.DirectInternetSummary : viewModel.FirewallSummary;
-                issues.Add(new WebUiHealthIssue(
-                    "internet-sharing", server.Definition.Id,
-                    routerProblem ? "router-port-forwarding-needs-attention" : "windows-firewall-needs-attention",
-                    "networking", "warning", "Internet sharing needs attention", evidence, evidence,
-                    observed, observed, $"{server.Definition.Port}:{phase}:{evidence}", "openConnectivity", true));
+                var recent = console.TakeLast(120)
+                    .Where(line => line.Timestamp >= server.StartedAt && line.Timestamp >= now.AddMinutes(-5) &&
+                        !line.Stream.Equals("ChunkPilot", StringComparison.OrdinalIgnoreCase))
+                    .Select(line => line.Text.Length > 1024 ? line.Text[..1024] : line.Text);
+                healthMatches = TroubleshootingService.Analyze(crashed ? server.LastError : string.Join('\n', recent),
+                    server.Definition.Port, server.LastStartReachedReadiness);
+                healthKey = key;
+            }
+            foreach (var match in healthMatches.Matches)
+            {
+                var guide = TroubleshootingService.GuideFor(match.Code);
+                var observed = last?.Timestamp ?? server.StartedAt ?? now;
+                issues.Add(new WebUiHealthIssue($"log:{guide}", id, guide,
+                    crashed ? "startup" : "runtime", crashed ? "error" : "warning", match.Title, match.Summary,
+                    match.Evidence, observed, observed, $"{server.StartedAt:O}:{match.Code}", "openConsole", true));
+            }
+            if (crashed && issues.Count == 0)
+                issues.Add(new WebUiHealthIssue("failed-start", id, "server-stopped-unexpectedly", "startup", "error",
+                    "The server did not reach a healthy state", "Review the last console lines before starting again.",
+                    new string(SecretRedactor.Redact(server.LastError).Take(280).ToArray()),
+                    now, now, $"{server.StartedAt:O}:{server.LastExitCode}", "openConsole", true));
+        }
+        var host = viewModel.Dashboard.Host;
+        if (running && host.TotalMemoryBytes > 0 && host.AvailableMemoryBytes is > 0 and < 805306368)
+            issues.Add(new WebUiHealthIssue("host-memory", id, "lag-host", "performance", "warning",
+                "Windows has little available memory", "Close unused workloads before increasing the server limit.",
+                $"{host.AvailableMemoryBytes / 1048576} MB available on this computer", now, now,
+                $"{server.StartedAt:O}:low", "openHelp", true));
+        if (running && viewModel.SelectedNetworkMode is NetworkMode.PortForwarding or NetworkMode.HomeNetwork)
+        {
+            var router = viewModel.RouterMapping;
+            var firewall = viewModel.FirewallAccess;
+            if (viewModel.SelectedNetworkMode == NetworkMode.PortForwarding && router.ServerId == id &&
+                router.Phase is RouterMappingPhase.Conflict or RouterMappingPhase.NeedsAttention or
+                    RouterMappingPhase.Unavailable or RouterMappingPhase.Undetermined)
+            {
+                var observed = router.LastCheckedAt ?? now;
+                issues.Add(new WebUiHealthIssue("router", id, "router-port-forwarding-needs-attention",
+                    "networking", "warning", "Check router forwarding", viewModel.DirectInternetSummary, "",
+                    observed, observed, $"{server.Definition.Port}:{router.Phase}:{server.StartedAt:O}", "openConnectivity", true));
+            }
+            if (firewall.ServerId == id && firewall.Phase is FirewallAccessPhase.NeedsAttention or
+                FirewallAccessPhase.Stale or FirewallAccessPhase.BlockedByPolicy or FirewallAccessPhase.OwnershipConflict)
+            {
+                var observed = firewall.LastCheckedAt ?? now;
+                issues.Add(new WebUiHealthIssue("firewall", id, "windows-firewall-needs-attention",
+                    "networking", "warning", "Check Windows Firewall", viewModel.FirewallSummary, "",
+                    observed, observed, $"{server.Definition.Port}:{firewall.Phase}:{server.StartedAt:O}", "openConnectivity", true));
             }
         }
         return issues;

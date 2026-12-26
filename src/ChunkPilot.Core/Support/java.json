@@ -1,0 +1,307 @@
+[
+  {
+    "id": "java-runtime-mismatch",
+    "category": "Java",
+    "title": "The Java version does not match",
+    "aliases": [
+      "wrong java",
+      "outdated java",
+      "class file version"
+    ],
+    "signatures": [
+      "UnsupportedClassVersionError",
+      "only recognizes class file versions",
+      "Unsupported major.minor version",
+      "has been compiled by a more recent version of the Java Runtime"
+    ],
+    "summary": "The runtime cannot read a class compiled for a different Java release.",
+    "steps": [
+      "Note the class name and required version in the error.",
+      "Check the Java requirement for the exact game, loader and pack release.",
+      "Use the matching runtime for this server. If only one add-on fails, check its build."
+    ],
+    "warning": "Changing Windows PATH may affect unrelated apps and leave this server unchanged.",
+    "destination": "versions",
+    "source": "class",
+    "code": "java.version",
+    "confidence": 98
+  },
+  {
+    "id": "java-heap-out-of-memory",
+    "category": "Java",
+    "title": "The Java heap filled up",
+    "aliases": [
+      "ram",
+      "memory leak",
+      "memory allocation",
+      "out of memory",
+      "oom"
+    ],
+    "signatures": [
+      "OutOfMemoryError: Java heap space",
+      "OutOfMemoryError: GC overhead limit exceeded",
+      "OutOfMemoryError:Java heap space",
+      "OutOfMemoryError:GC overhead limit exceeded"
+    ],
+    "summary": "The server exhausted Java’s heap or spent nearly all its time collecting garbage. A spike or a leak can cause either symptom.",
+    "steps": [
+      "Check what was loading when the error appeared.",
+      "If Overview offers a RAM change, review the estimate. Otherwise close other workloads and check Resources.",
+      "Repeat the same activity once while watching memory. If usage keeps growing, profile a test copy."
+    ],
+    "warning": "A bigger heap can postpone a leak. Leave memory for Windows and other servers.",
+    "destination": "resources",
+    "source": "heap",
+    "code": "java.memory",
+    "confidence": 97
+  },
+  {
+    "id": "java-reservation",
+    "category": "Java",
+    "title": "Java could not reserve the requested heap",
+    "aliases": [
+      "could not allocate ram",
+      "not enough memory",
+      "too much ram"
+    ],
+    "signatures": [
+      "Could not reserve enough space",
+      "Could not allocate the Java heap",
+      "Could not reserve enough space for object heap"
+    ],
+    "summary": "The process failed to reserve its requested memory at launch. Increasing the limit can make this worse.",
+    "steps": [
+      "Close unused apps and other test servers.",
+      "Check that the selected runtime is 64-bit and supports the pack.",
+      "Lower the initial allocation in Resources and retry within available memory."
+    ],
+    "warning": "Keep the initial value at or below the maximum. Do not disable Windows paging.",
+    "destination": "resources",
+    "source": "heap",
+    "code": "java-reservation",
+    "confidence": 99
+  },
+  {
+    "id": "java-native-memory",
+    "category": "Java",
+    "title": "Windows could not supply Java with memory",
+    "aliases": [
+      "page file",
+      "virtual memory",
+      "malloc"
+    ],
+    "signatures": [
+      "Native memory allocation",
+      "The paging file is too small",
+      "insufficient memory for the Java Runtime Environment"
+    ],
+    "summary": "Java needs memory outside its heap for threads, libraries and buffers.",
+    "steps": [
+      "Check free host RAM and Windows committed memory.",
+      "Stop competing workloads and leave space outside the heap.",
+      "Retry once with a smaller heap if it was set near the host limit."
+    ],
+    "warning": "Adding heap can starve native allocations. Avoid changing system-wide settings based on one failure.",
+    "destination": "resources",
+    "source": "heap",
+    "code": "java-native-memory",
+    "confidence": 99
+  },
+  {
+    "id": "java-direct-buffer",
+    "category": "Java",
+    "title": "A direct buffer allocation failed",
+    "aliases": [
+      "netty memory",
+      "off heap"
+    ],
+    "signatures": [
+      "OutOfMemoryError: Direct buffer memory",
+      "failed to allocate direct memory",
+      "OutOfDirectMemoryError"
+    ],
+    "summary": "Networking or another component may have exhausted off-heap buffers.",
+    "steps": [
+      "Check whether the full error mentions direct buffer memory.",
+      "Compare player transfers or large packet activity with the failure.",
+      "Test the exact pack without recent networking changes on a copy."
+    ],
+    "warning": "The heap limit alone does not measure buffer capacity.",
+    "destination": "resources",
+    "source": "heap",
+    "code": "java-direct-buffer",
+    "confidence": 98
+  },
+  {
+    "id": "java-metaspace",
+    "category": "Java",
+    "title": "Java ran out of class metadata space",
+    "aliases": [
+      "classes",
+      "reloading plugins"
+    ],
+    "signatures": [
+      "OutOfMemoryError: Metaspace",
+      "OutOfMemoryError: Compressed class space"
+    ],
+    "summary": "Class loading exhausted a separate memory pool, sometimes after repeated plugin reloads.",
+    "steps": [
+      "Stop cleanly and try one fresh start.",
+      "Check for duplicate plugins and custom metaspace limits.",
+      "Reproduce on a copy and profile class loading if it recurs."
+    ],
+    "warning": "Do not keep reloading live plugins or assume extra heap will fix this.",
+    "destination": "console",
+    "source": "heap",
+    "code": "java-metaspace",
+    "confidence": 98
+  },
+  {
+    "id": "java-threads",
+    "category": "Java",
+    "title": "Java could not start another thread",
+    "aliases": [
+      "thread limit",
+      "too many threads"
+    ],
+    "signatures": [
+      "unable to create native thread",
+      "unable to create new native thread",
+      "pthread_create failed"
+    ],
+    "summary": "A workload may have exhausted thread or native memory capacity.",
+    "steps": [
+      "Check host memory and the process thread count.",
+      "Identify the plugin or mod creating workers in the stack trace.",
+      "Test its documented worker limits on a copy and compare counts."
+    ],
+    "warning": "Avoid raising heap or thread limits blindly.",
+    "destination": "console",
+    "source": "heap",
+    "code": "java-threads",
+    "confidence": 98
+  },
+  {
+    "id": "java-arguments",
+    "category": "Java",
+    "title": "A JVM setting was rejected",
+    "aliases": [
+      "wrong flags",
+      "xms",
+      "xmx"
+    ],
+    "signatures": [
+      "Invalid maximum heap size",
+      "Invalid initial heap size",
+      "Unrecognized VM option",
+      "Initial heap size set to a larger value",
+      "Could not create the Java Virtual Machine"
+    ],
+    "summary": "A launch option is malformed or unsupported by this Java version.",
+    "steps": [
+      "Copy the exact rejected option from Console.",
+      "Check that initial RAM is no greater than maximum RAM.",
+      "Restore the last working argument list or managed defaults and test."
+    ],
+    "warning": "Preserve required loader arguments and avoid pasting entire flag lists.",
+    "destination": "resources",
+    "source": "start",
+    "code": "java.arguments",
+    "confidence": 98
+  },
+  {
+    "id": "java-native-library",
+    "category": "Java",
+    "title": "A native library failed to load",
+    "aliases": [
+      "architecture",
+      "dll",
+      "missing native"
+    ],
+    "signatures": [
+      "UnsatisfiedLinkError",
+      "failed to load native library",
+      "Can't load AMD 64-bit"
+    ],
+    "summary": "A library may be missing or built for another operating system or CPU.",
+    "steps": [
+      "Identify the library and calling mod in Console.",
+      "Compare its Windows architecture with the assigned Java runtime.",
+      "Restore the matching Windows release from the publisher."
+    ],
+    "warning": "Do not install a loose DLL from a download site.",
+    "destination": "console",
+    "source": "neoFaq",
+    "code": "java.native",
+    "confidence": 90
+  },
+  {
+    "id": "java-stack-overflow",
+    "category": "Java",
+    "title": "A repeating call exhausted the thread stack",
+    "aliases": [
+      "recursion",
+      "repeating trace"
+    ],
+    "signatures": [
+      "StackOverflowError"
+    ],
+    "summary": "A long chain of repeated function calls can exhaust a thread’s stack.",
+    "steps": [
+      "Find repeating lines in the stack trace.",
+      "Match the first non-Java package to a mod or plugin.",
+      "Test a compatible update or undo the triggering change on a copy."
+    ],
+    "warning": "Adding server RAM does not correct recursive code.",
+    "destination": "console",
+    "source": "paper",
+    "code": "java-stack-overflow",
+    "confidence": 94
+  },
+  {
+    "id": "java-vm-crash",
+    "category": "Java",
+    "title": "The Java process crashed outside the game",
+    "aliases": [
+      "hs_err_pid",
+      "access violation"
+    ],
+    "signatures": [
+      "A fatal error has been detected by the Java Runtime Environment",
+      "EXCEPTION_ACCESS_VIOLATION"
+    ],
+    "summary": "A native component or the runtime failed below the Minecraft exception handler.",
+    "steps": [
+      "Keep the hs_err_pid file local.",
+      "Read the problematic frame and note the Java build.",
+      "Compare with a clean server using the supported runtime and identical loader."
+    ],
+    "warning": "Remove private paths and process details before sharing any report.",
+    "destination": "files",
+    "source": "neoFaq",
+    "code": "java-vm-crash",
+    "confidence": 98
+  },
+  {
+    "id": "java-missing-heap-detail",
+    "category": "Java",
+    "title": "The memory error needs its full message",
+    "aliases": [
+      "generic out of memory"
+    ],
+    "signatures": [
+      "OutOfMemoryError"
+    ],
+    "summary": "Java reported an allocation failure without enough detail to recommend increasing the heap.",
+    "steps": [
+      "Expand the full exception and read the words after OutOfMemoryError.",
+      "Compare free host RAM with the configured maximum.",
+      "Search the specific error for heap, native memory, threads or metaspace."
+    ],
+    "warning": "Do not increase memory until you know which allocation failed.",
+    "destination": "console",
+    "source": "heap",
+    "code": "java-missing-heap-detail",
+    "confidence": 75
+  }
+]

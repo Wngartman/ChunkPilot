@@ -201,7 +201,7 @@ function snapshot(servers: ServerSummary[]): WebUiSnapshot {
     issues: selected?.crashAnalysis ? [{
       issueId: `crash:${selected.crashAnalysis.code}`,
       serverId: selected.id,
-      articleId: selected.crashAnalysis.code === 'port.conflict' ? 'port-binding-failed' : 'server-stopped-unexpectedly',
+      articleId: selected.crashAnalysis.code === 'port.conflict' ? 'port-binding-failed' : selected.crashAnalysis.code === 'java.memory' ? 'java-heap-out-of-memory' : 'server-stopped-unexpectedly',
       category: 'startup', severity: 'error', title: selected.crashAnalysis.title,
       summary: selected.crashAnalysis.summary,
       evidenceSummary: selected.crashAnalysis.evidence[0]?.excerpt ?? selected.crashAnalysis.summary,
@@ -363,6 +363,12 @@ export const fixtures: Record<string, WebUiSnapshot> = {
   imported: snapshot([importedMinecraft]),
   terraria: snapshot([terraria]),
   attention: snapshot([attention]),
+  'heap-crash': snapshot([{ ...attention, managed: true, lastError: 'Java heap space', crashAnalysis: {
+    ...attention.crashAnalysis!, title: 'The Java heap filled up', summary: 'The server exhausted its Java heap while loading the pack.',
+    code: 'java.memory', evidence: [{ source: 'Console', excerpt: 'java.lang.OutOfMemoryError: Java heap space' }],
+    memoryOffer: { reportId: attention.crashAnalysis!.reportId, currentMb: 6144, proposedMb: 7680, availableMb: 14336 },
+    recommendedSteps: ['Check what was loading when memory ran out.', 'Review available RAM before changing the limit.']
+  } }]),
   starting: snapshot([server({ state: 'Starting', playersOnline: null, playersMaximum: null, uptimeSeconds: null, cpuPercent: null, memoryBytes: null, samples: [],
     startupProgress: { serverId: '8bb67c1f-6eb4-45a7-bb41-c97da6be0f42', attemptId: 'fixture-startup-attempt', stage: 'PreparingWorld', title: 'Preparing the world',
       detail: 'The fixture server reported world preparation. ChunkPilot is still waiting for its exact readiness message.',
@@ -465,6 +471,10 @@ export class FixtureBridge implements BridgeAdapter {
   }
 
   async request<T>(method: BridgeMethod, params: Record<string, unknown> = {}): Promise<T> {
+    if (method === 'diagnostics.scan') return { serverId: params.serverId, checks: 5, findings: [] } as T;
+    if (method === 'diagnostics.localConnection') return { serverId: params.serverId, process: 'Pass', listener: 'Pass',
+      status: 'Pass', firewall: 'Unavailable', detail: 'The local Minecraft status request succeeded.' } as T;
+    if (method === 'diagnostics.applyMemory') return { serverId: params.serverId, maximumRamMb: params.proposedMb } as T;
     refreshFixtureConnections(this.current);
     if (method === 'providers.configureCurseForge') {
       this.curseForgeConfigured = true;

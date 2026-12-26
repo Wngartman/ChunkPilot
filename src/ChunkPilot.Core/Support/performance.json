@@ -1,0 +1,222 @@
+[
+  {
+    "id": "server-lag-or-overload",
+    "category": "Performance",
+    "title": "The server is falling behind",
+    "aliases": [
+      "lag",
+      "rubber banding",
+      "tps",
+      "mspt",
+      "slow ticks"
+    ],
+    "signatures": [
+      "Can't keep up!",
+      "Is the server overloaded?",
+      "Running behind by"
+    ],
+    "summary": "The server missed tick deadlines. A short startup spike can be normal.",
+    "steps": [
+      "Compare the times with exploration, saves and player count.",
+      "Check whether the warning repeats after startup.",
+      "Capture a short profile while it happens and change one source of load."
+    ],
+    "warning": "High process memory alone is not proof of a Java heap failure.",
+    "destination": "resources",
+    "source": "profile",
+    "code": "server-lag-or-overload",
+    "confidence": 76
+  },
+  {
+    "id": "server-watchdog-timeout",
+    "category": "Performance",
+    "title": "One server tick stalled",
+    "aliases": [
+      "watchdog",
+      "hang",
+      "freeze",
+      "not responding"
+    ],
+    "signatures": [
+      "A single server tick took",
+      "Server has stopped responding"
+    ],
+    "summary": "A tick took too long. The server thread’s stack is the best lead.",
+    "steps": [
+      "Read the server thread section of the watchdog report.",
+      "Compare the repeated frames with world generation, disk work or one extension.",
+      "Profile a test copy during the same activity and verify the change."
+    ],
+    "warning": "Do not disable the watchdog to hide repeated stalls.",
+    "destination": "console",
+    "source": "profile",
+    "code": "watchdog.timeout",
+    "confidence": 95
+  },
+  {
+    "id": "lag-exploring",
+    "category": "Performance",
+    "title": "Lag spikes when exploring",
+    "aliases": [
+      "elytra",
+      "new chunks",
+      "exploration",
+      "view distance"
+    ],
+    "signatures": [
+      "Preparing spawn area",
+      "Generating terrain"
+    ],
+    "summary": "New chunks require generation, lighting and saving. Fast travel can exceed the server’s capacity.",
+    "steps": [
+      "Compare standing still with exploring new terrain.",
+      "Review view distance and simulation distance separately.",
+      "Try a smaller view distance in a test session and compare tick times."
+    ],
+    "warning": "Terrain pre-generation consumes disk and CPU. Back up before using third-party tools.",
+    "destination": "resources",
+    "source": "profile"
+  },
+  {
+    "id": "lag-machines",
+    "category": "Performance",
+    "title": "One base or farm causes lag",
+    "aliases": [
+      "redstone",
+      "hoppers",
+      "machines",
+      "entity lag"
+    ],
+    "signatures": [
+      "Entity ticking",
+      "Block entity ticking"
+    ],
+    "summary": "A dense cluster of entities or machines can dominate tick time.",
+    "steps": [
+      "Compare performance with the area loaded and unloaded.",
+      "Profile while the farm is active and identify the expensive code.",
+      "Pause one machine group on a copy and measure again."
+    ],
+    "warning": "Do not remove all entities or disable all mods on the original save.",
+    "destination": "console",
+    "source": "profile"
+  },
+  {
+    "id": "lag-client",
+    "category": "Performance",
+    "title": "Low FPS with a healthy server",
+    "aliases": [
+      "fps",
+      "stutter",
+      "shader",
+      "client lag"
+    ],
+    "signatures": [
+      "Frame drops",
+      "Low FPS"
+    ],
+    "summary": "Rendering runs on the player’s device. Server tick lag usually affects several players at once.",
+    "steps": [
+      "Compare another client at the same location.",
+      "Try default shaders, resource packs and a shorter client render distance.",
+      "Compare FPS with server tick warnings during the same minute."
+    ],
+    "warning": "Increasing server memory will not increase a client graphics budget.",
+    "destination": "console",
+    "source": "multiplayer"
+  },
+  {
+    "id": "lag-memory",
+    "category": "Performance",
+    "title": "Memory keeps climbing between restarts",
+    "aliases": [
+      "ram usage",
+      "garbage collection",
+      "memory leak",
+      "working set"
+    ],
+    "signatures": [
+      "Full GC",
+      "Allocation Failure"
+    ],
+    "summary": "Process memory includes non-heap allocations. A rising graph alone does not establish a leak.",
+    "steps": [
+      "Record the workload and player count at two comparable times.",
+      "Compare memory after a quiet period with earlier quiet periods.",
+      "Use a supported profiler on a copy to see whether retained objects keep growing."
+    ],
+    "warning": "Avoid enabling large dumps if storage is low. Dumps may contain private data.",
+    "destination": "resources",
+    "source": "heap"
+  },
+  {
+    "id": "lag-save",
+    "category": "Performance",
+    "title": "Everyone freezes during world saves",
+    "aliases": [
+      "disk slow",
+      "backup lag",
+      "autosave"
+    ],
+    "signatures": [
+      "Saving chunks",
+      "Saving the game"
+    ],
+    "summary": "Slow storage or overlapping scheduled work can delay ticks during a save.",
+    "steps": [
+      "Match the pause time to Console and Activity.",
+      "Compare with the backup and sync schedules.",
+      "Move overlapping tasks apart and compare the next save time."
+    ],
+    "warning": "Keep automatic saves enabled and preserve the last known good backup.",
+    "destination": "backups",
+    "source": "profile"
+  },
+  {
+    "id": "lag-host",
+    "category": "Performance",
+    "title": "Windows has little memory available",
+    "aliases": [
+      "host memory",
+      "pc slow",
+      "swap",
+      "low ram"
+    ],
+    "signatures": [
+      "Low available memory",
+      "Host memory pressure"
+    ],
+    "summary": "Windows, the game client and all running servers share physical RAM.",
+    "steps": [
+      "Check the memory used by other programs.",
+      "Stop unused servers normally and compare available memory again.",
+      "Review the combined limits in Resources before starting another pack."
+    ],
+    "warning": "Assigning every free megabyte to Java can leave the computer unresponsive.",
+    "destination": "resources",
+    "source": "heap"
+  },
+  {
+    "id": "lag-start",
+    "category": "Performance",
+    "title": "A large modpack takes a long time to start",
+    "aliases": [
+      "slow startup",
+      "loading mods",
+      "not ready"
+    ],
+    "signatures": [
+      "Preparing start region",
+      "Loading mods"
+    ],
+    "summary": "Installing libraries and building registries can take longer than a normal restart.",
+    "steps": [
+      "Watch for changing stage or file names in Console.",
+      "Check available memory and disk while waiting.",
+      "Compare a second clean start after installation completes."
+    ],
+    "warning": "Do not cancel during a world save or start another copy against the same files.",
+    "destination": "console",
+    "source": "neo"
+  }
+]

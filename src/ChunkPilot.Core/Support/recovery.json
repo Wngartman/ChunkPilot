@@ -1,0 +1,257 @@
+[
+  {
+    "id": "backup-failed",
+    "category": "Backups & recovery",
+    "title": "A backup did not finish",
+    "aliases": [
+      "backup error",
+      "failed backup",
+      "backup interrupted"
+    ],
+    "signatures": [
+      "Backup failed",
+      "Backup could not be completed",
+      "Save confirmation timed out"
+    ],
+    "summary": "A write, save confirmation or verification step did not finish.",
+    "steps": [
+      "Check Activity for the exact stage and available disk space.",
+      "Verify the destination is writable and no other operation is active.",
+      "Create one new backup and verify it in Backups before relying on it."
+    ],
+    "warning": "Keep the last verified backup until the replacement passes.",
+    "destination": "backups",
+    "source": "update",
+    "code": "backup-failed",
+    "confidence": 89
+  },
+  {
+    "id": "restore-world-safely",
+    "category": "Backups & recovery",
+    "title": "Restore a world without losing newer files",
+    "aliases": [
+      "restore save",
+      "recovery",
+      "undo damage",
+      "griefing"
+    ],
+    "signatures": [
+      "Restore backup",
+      "Recovery snapshot"
+    ],
+    "summary": "A restore can replace current world data, including work completed after the backup.",
+    "steps": [
+      "Save the current server and keep a separate backup.",
+      "Verify the selected archive and compare its time, world and game version.",
+      "Review the restore scope and test the recovered world before admitting players."
+    ],
+    "warning": "Stop if the archive is unverified or belongs to another server.",
+    "destination": "backups",
+    "source": "update"
+  },
+  {
+    "id": "update-failed-or-rollback-needed",
+    "category": "Backups & recovery",
+    "title": "An update failed or needs rollback",
+    "aliases": [
+      "broken update",
+      "rollback version",
+      "previous release"
+    ],
+    "signatures": [
+      "Pending validation",
+      "Recovery required",
+      "Rollback failed"
+    ],
+    "summary": "Game files and saved data may now belong to different releases.",
+    "steps": [
+      "Pause automatic starts and keep recovery files untouched.",
+      "Review the failed version and its recovery snapshot in Versions.",
+      "Restore a matched set of game, pack and world data on a copy before switching back."
+    ],
+    "warning": "Older binaries alone may not read an upgraded world safely.",
+    "destination": "versions",
+    "source": "update"
+  },
+  {
+    "id": "disk-full-or-write-failed",
+    "category": "Backups & recovery",
+    "title": "The disk is out of space",
+    "aliases": [
+      "no disk space",
+      "drive full",
+      "disk quota"
+    ],
+    "signatures": [
+      "No space left on device",
+      "not enough space on the disk",
+      "disk quota exceeded",
+      "There is not enough space on the disk"
+    ],
+    "summary": "A filesystem cannot accept more data. A save or backup may be incomplete.",
+    "steps": [
+      "Ask players to stop making changes and identify the affected drive.",
+      "Free space outside the active server, staging and backup folders.",
+      "Confirm a successful save and make a separate verified backup."
+    ],
+    "warning": "Do not remove region files, rollback data or the last good backup to free space.",
+    "destination": "backups",
+    "source": "update",
+    "code": "storage.full",
+    "confidence": 100
+  },
+  {
+    "id": "storage-denied",
+    "category": "Backups & recovery",
+    "title": "A file could not be accessed",
+    "aliases": [
+      "access denied",
+      "permissions",
+      "read only"
+    ],
+    "signatures": [
+      "Access is denied",
+      "Permission denied",
+      "UnauthorizedAccessException",
+      "Read-only file system",
+      "AccessDeniedException"
+    ],
+    "summary": "A folder permission, read-only file or another application may be blocking access.",
+    "steps": [
+      "Identify the exact file and operation.",
+      "Close the editor or sync operation using that file and check the account’s access.",
+      "Retry on a writable test folder owned by the same account."
+    ],
+    "warning": "Do not grant broad permissions or turn off protection for an entire drive.",
+    "destination": "files",
+    "source": "paper",
+    "code": "storage.permission",
+    "confidence": 91
+  },
+  {
+    "id": "storage-in-use",
+    "category": "Backups & recovery",
+    "title": "Another application has a file open",
+    "aliases": [
+      "file in use",
+      "sharing violation"
+    ],
+    "signatures": [
+      "being used by another process",
+      "sharing violation",
+      "file is locked by another process"
+    ],
+    "summary": "An exclusive file handle may be blocking the operation.",
+    "steps": [
+      "Read the affected path and check which operation is active.",
+      "Close the owning editor or wait for the scheduled task to finish.",
+      "Retry once after a clean shutdown if the server owns the file."
+    ],
+    "warning": "Do not force-close an unknown process during a save.",
+    "destination": "files",
+    "source": "paper",
+    "code": "storage-in-use",
+    "confidence": 93
+  },
+  {
+    "id": "storage-path",
+    "category": "Backups & recovery",
+    "title": "A file path is too long",
+    "aliases": [
+      "long folder",
+      "filename too long",
+      "max_path"
+    ],
+    "signatures": [
+      "PathTooLongException",
+      "filename or extension is too long",
+      "File name too long"
+    ],
+    "summary": "Deep pack or library folders can exceed the path limit of an installer or tool.",
+    "steps": [
+      "Identify the failing path and tool.",
+      "Use a short destination for a fresh test installation.",
+      "Verify the copied world and launch files before retiring an old location."
+    ],
+    "warning": "Do not manually move a running managed server or change registry settings.",
+    "destination": "files",
+    "source": "neo",
+    "code": "storage-path",
+    "confidence": 93
+  },
+  {
+    "id": "backup-verify",
+    "category": "Backups & recovery",
+    "title": "Backup verification failed",
+    "aliases": [
+      "bad backup",
+      "archive invalid"
+    ],
+    "signatures": [
+      "Backup verification failed",
+      "Archive verification failed",
+      "Backup checksum mismatch"
+    ],
+    "summary": "The selected backup could not be verified as complete.",
+    "steps": [
+      "Keep the source server and previous verified backups.",
+      "Check the destination for storage errors and verify a different backup.",
+      "Create and verify a new backup if the active server is healthy."
+    ],
+    "warning": "Never use a failed verification as your only recovery point.",
+    "destination": "backups",
+    "source": "update",
+    "code": "backup-verify",
+    "confidence": 97
+  },
+  {
+    "id": "restore-unsafe",
+    "category": "Backups & recovery",
+    "title": "An unsafe archive path was blocked",
+    "aliases": [
+      "symlink",
+      "zip traversal",
+      "reparse point"
+    ],
+    "signatures": [
+      "traverses a reparse point",
+      "escapes the destination",
+      "unsafe archive entry",
+      "outside the extraction root"
+    ],
+    "summary": "An entry targets a location outside the expected directory or uses a redirected path.",
+    "steps": [
+      "Stop the import and keep the source archive unchanged.",
+      "Inspect the entry name and confirm the source is trusted.",
+      "Export the intended world again using normal folders and relative paths."
+    ],
+    "warning": "Do not disable path checks or extract over a live server.",
+    "destination": "backups",
+    "source": "update",
+    "code": "restore-unsafe",
+    "confidence": 95
+  },
+  {
+    "id": "backup-schedule",
+    "category": "Backups & recovery",
+    "title": "A scheduled backup did not run",
+    "aliases": [
+      "schedule missed",
+      "automation",
+      "computer sleep"
+    ],
+    "signatures": [
+      "Missed schedule",
+      "Next backup"
+    ],
+    "summary": "The host may have been asleep, ChunkPilot unavailable or another task still active.",
+    "steps": [
+      "Check the schedule’s enabled state, server and next run time.",
+      "Compare Activity with Windows sleep and wake times.",
+      "Test one manual backup and verify it before waiting for the next run."
+    ],
+    "warning": "A schedule alone is not evidence of a recoverable backup.",
+    "destination": "backups",
+    "source": "update"
+  }
+]

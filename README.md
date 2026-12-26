@@ -91,6 +91,10 @@ modpack still needs substantially more hardware than a small Vanilla server.
 
 ## Help
 
+Open **Overview → Run diagnostics** to check the selected server. After a crash, **View analysis** shows the likely cause, supporting log lines and next steps. A supported Java heap failure can offer a RAM increase for review.
+
+Use **Help** for symptoms you see in the game, such as missing chunks or sudden cliffs between biomes. You can also paste an error line. Search runs locally.
+
 - [Releases](https://github.com/Wngartman/ChunkPilot/releases)
 - [Report a problem](https://github.com/Wngartman/ChunkPilot/issues/new?template=bug_report.yml)
 - [Troubleshooting and known issues](docs/troubleshooting/README.md)

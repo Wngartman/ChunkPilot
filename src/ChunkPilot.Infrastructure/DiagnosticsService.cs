@@ -2,39 +2,54 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using System.Text.RegularExpressions;
 using ChunkPilot.Core;
 
 namespace ChunkPilot.Infrastructure;
 
-public sealed partial class DiagnosticsService
+public sealed class DiagnosticsService
 {
     private readonly AppDataPaths paths;
     private readonly JarInventoryService jars;
+    private readonly SafeFileService files;
 
     public DiagnosticsService(AppDataPaths paths, JarInventoryService jars)
     {
         this.paths = paths;
         this.jars = jars;
+        files = new SafeFileService(paths);
     }
 
-    public async Task<IReadOnlyList<DiagnosticFinding>> AnalyzeAsync(
-        ServerDefinition server,
+    public Task<IReadOnlyList<DiagnosticFinding>> AnalyzeAsync(ServerDefinition server,
+        CancellationToken cancellationToken = default) =>
+        AnalyzeAsync(new ServerSnapshot { Definition = server, State = ServerState.Stopped }, cancellationToken);
+
+    public async Task<IReadOnlyList<DiagnosticFinding>> AnalyzeAsync(ServerSnapshot snapshot,
         CancellationToken cancellationToken = default)
     {
+        var server = snapshot.Definition;
         var results = new List<DiagnosticFinding>();
         results.Add(CheckPath("server.path", "Server folder", server.RootPath, directory: true));
         results.Add(CheckPath("launch.executable", "Launch executable", server.Executable, directory: false));
         results.Add(CheckPath("launch.working", "Working directory", server.WorkingDirectory, directory: true));
 
-        var eula = Path.Combine(server.RootPath, "eula.txt");
-        if (File.Exists(eula) && File.ReadAllText(eula).Contains("eula=false", StringComparison.OrdinalIgnoreCase))
-            results.Add(Finding("eula.rejected", FindingSeverity.Error, "EULA is not accepted",
-                "eula.txt contains eula=false.", "The server will stop until the user reviews and accepts the Minecraft EULA.", eula, 100));
-
-        results.Add(await CheckPortAsync(server.Port, cancellationToken).ConfigureAwait(false));
+        if (!Directory.Exists(server.RootPath)) return results;
+        if (server.GameKind == ServerGameKind.Minecraft)
+        {
+            var eula = files.ResolveWithinRoot(server.RootPath, "eula.txt", mustExist: false);
+            var agreement = await ReadTailAsync(eula, 8192, cancellationToken).ConfigureAwait(false);
+            var setting = agreement.Split('\n').Select(row => row.Trim().Split('=', 2, StringSplitOptions.TrimEntries))
+                .LastOrDefault(parts => parts.Length == 2 && parts[0].Equals("eula", StringComparison.OrdinalIgnoreCase));
+            if (setting?[1].Equals("false", StringComparison.OrdinalIgnoreCase) == true)
+                results.Add(Finding("eula.rejected", FindingSeverity.Error, "Minecraft EULA not accepted",
+                    "eula=false", "Review the Minecraft EULA before starting.", eula, 100));
+        }
+        if (snapshot.State is ServerState.Stopped or ServerState.Crashed && snapshot.RootProcessId is not > 0)
+            results.Add(await CheckPortAsync(server.Port, cancellationToken).ConfigureAwait(false));
         results.Add(CheckDisk(server.RootPath));
-        results.AddRange(CheckRecentLogs(server.RootPath));
+        var log = await TroubleshootAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        foreach (var match in log.Matches)
+            results.Add(Finding(match.Code, FindingSeverity.Warning, match.Title,
+                match.Evidence, match.Summary, "", match.Confidence) with { SuggestedAction = match.Steps[0] });
 
         var inventory = jars.Inventory(server);
         foreach (var duplicate in inventory.Where(entry => entry.DuplicateId).GroupBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase))
@@ -58,33 +73,24 @@ public sealed partial class DiagnosticsService
         ServerSnapshot snapshot,
         CancellationToken cancellationToken = default)
     {
-        var evidence = new StringBuilder(snapshot.LastError);
-        foreach (var line in snapshot.Console.TakeLast(500))
-            evidence.AppendLine().Append(line.Text);
-
-        var latest = await ReadTailAsync(Path.Combine(snapshot.Definition.RootPath, "logs", "latest.log"),
-            2 * 1024 * 1024, cancellationToken).ConfigureAwait(false);
-        if (latest.Length > 0)
-            evidence.AppendLine().Append(latest);
-
-        // Prefer the live failure and current latest.log. Older crash reports are a fallback,
-        // never allowed to outrank a more recent exact signature.
-        var current = TroubleshootingService.Analyze(evidence.ToString(), snapshot.Definition.Port);
-        if (current.HasLikelyFix)
-            return current;
-
-        var candidates = new[] { Path.Combine(snapshot.Definition.RootPath, "logs", "debug.log") }
-            .Concat(NewestCrashReports(snapshot.Definition.RootPath, 2));
-
-        foreach (var path in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        var live = TroubleshootingService.Analyze(snapshot);
+        if (live.HasLikelyFix) return live;
+        var root = snapshot.Definition.RootPath;
+        var logs = files.ResolveWithinRoot(root, "logs", mustExist: false);
+        var reports = files.ResolveWithinRoot(root, "crash-reports", mustExist: false);
+        var candidates = new[] { Path.Combine(logs, "latest.log"), Path.Combine(logs, "debug.log") }
+            .Concat(NewestCrashReports(reports, 2));
+        foreach (var path in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var tail = await ReadTailAsync(path, 2 * 1024 * 1024, cancellationToken).ConfigureAwait(false);
-            if (tail.Length > 0)
-                evidence.AppendLine().Append(tail);
+            var safe = files.ResolveWithinRoot(root, Path.GetRelativePath(root, path), mustExist: false);
+            if (!File.Exists(safe) || snapshot.StartedAt is { } start && File.GetLastWriteTimeUtc(safe) < start.UtcDateTime)
+                continue;
+            var tail = await ReadTailAsync(safe, 128 * 1024, cancellationToken).ConfigureAwait(false);
+            var report = TroubleshootingService.Analyze(tail, snapshot.Definition.Port, snapshot.LastStartReachedReadiness);
+            if (report.HasLikelyFix) return report;
         }
-
-        return TroubleshootingService.Analyze(evidence.ToString(), snapshot.Definition.Port);
+        return new();
     }
 
     public async Task<string> CreateDiagnosticBundleAsync(
@@ -108,7 +114,8 @@ public sealed partial class DiagnosticsService
         foreach (var file in DiagnosticFiles(server.RootPath).Take(30))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var info = new FileInfo(file);
+            var info = new FileInfo(files.ResolveWithinRoot(server.RootPath,
+                Path.GetRelativePath(server.RootPath, file), mustExist: true));
             if (info.Length > 10 * 1024 * 1024)
                 continue;
             var entry = archive.CreateEntry("server/" + Path.GetRelativePath(server.RootPath, file).Replace('\\', '/'), CompressionLevel.Optimal);
@@ -131,11 +138,31 @@ public sealed partial class DiagnosticsService
                 "The launch profile points to a path that does not exist.", path, 100);
     }
 
+    // A temporary exclusive bind tests the local TCP port without opening a listener.
+    // The user still reviews the draft and saves it through the normal settings flow.
+    public static int? SuggestServerPort(IEnumerable<int> configured)
+    {
+        var reserved = configured.ToHashSet();
+        foreach (var port in Enumerable.Range(25565, 32))
+        {
+            if (reserved.Contains(port)) continue;
+            try
+            {
+                using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                socket.ExclusiveAddressUse = true;
+                socket.Bind(new IPEndPoint(IPAddress.Any, port));
+                return port;
+            }
+            catch (SocketException) { /* Occupied or excluded by Windows. */ }
+        }
+        return null;
+    }
+
     private static async Task<DiagnosticFinding> CheckPortAsync(int port, CancellationToken cancellationToken)
     {
         try
         {
-            var listener = new TcpListener(IPAddress.Loopback, port);
+            using var listener = new TcpListener(IPAddress.Loopback, port);
             listener.Start();
             listener.Stop();
             await Task.CompletedTask.ConfigureAwait(false);
@@ -144,8 +171,11 @@ public sealed partial class DiagnosticsService
         }
         catch (SocketException exception)
         {
-            return Finding("port.conflict", FindingSeverity.Warning, $"Port {port} is already in use",
-                exception.Message, "Another server or application may own the configured port.", "", 90);
+            return exception.SocketErrorCode == SocketError.AddressAlreadyInUse
+                ? Finding("port.conflict", FindingSeverity.Warning, $"Port {port} is already in use",
+                    exception.Message, "Another server or application may own the configured port.", "", 90)
+                : Finding("network-bind-unspecified", FindingSeverity.Warning, $"Could not test port {port}",
+                    exception.SocketErrorCode.ToString(), "The local bind test failed. Check the address and Windows policy.", "", 80);
         }
         finally
         {
@@ -172,33 +202,7 @@ public sealed partial class DiagnosticsService
         }
     }
 
-    private static IEnumerable<DiagnosticFinding> CheckRecentLogs(string root)
-    {
-        var latest = Path.Combine(root, "logs", "latest.log");
-        if (!File.Exists(latest))
-            yield break;
-        string text;
-        try
-        {
-            using var stream = new FileStream(latest, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            if (stream.Length > 2 * 1024 * 1024)
-                stream.Seek(-2 * 1024 * 1024, SeekOrigin.End);
-            using var reader = new StreamReader(stream);
-            text = reader.ReadToEnd();
-        }
-        catch (IOException)
-        {
-            yield break;
-        }
-        foreach (var pattern in LogPatterns())
-        {
-            if (pattern.Regex.IsMatch(text))
-                yield return Finding(pattern.Code, pattern.Severity, pattern.Title,
-                    pattern.Regex.Match(text).Value, pattern.Cause, latest, pattern.Confidence);
-        }
-    }
-
-    private static IEnumerable<string> DiagnosticFiles(string root)
+    private IEnumerable<string> DiagnosticFiles(string root)
     {
         foreach (var relative in new[] { "logs/latest.log", "logs/debug.log", "server.properties", "eula.txt" })
         {
@@ -208,7 +212,7 @@ public sealed partial class DiagnosticsService
         }
         foreach (var directoryName in new[] { "crash-reports" })
         {
-            var directory = Path.Combine(root, directoryName);
+            var directory = files.ResolveWithinRoot(root, directoryName, mustExist: false);
             if (!Directory.Exists(directory))
                 continue;
             foreach (var file in Directory.EnumerateFiles(directory).OrderByDescending(File.GetLastWriteTimeUtc).Take(10))
@@ -218,9 +222,8 @@ public sealed partial class DiagnosticsService
             yield return file;
     }
 
-    private static IEnumerable<string> NewestCrashReports(string root, int count)
+    private static IEnumerable<string> NewestCrashReports(string directory, int count)
     {
-        var directory = Path.Combine(root, "crash-reports");
         if (!Directory.Exists(directory))
             return [];
         try
@@ -301,24 +304,10 @@ public sealed partial class DiagnosticsService
     {
         "port.conflict" => "Stop the conflicting process or configure a different server-port.",
         "disk.free" => "Free disk space or move backups to another local drive.",
-        "java.oom" => "Review -Xmx, available host RAM, and the crash report before increasing memory.",
-        "mixin.failure" => "Check the named mod and its required Minecraft/loader versions.",
-        "dependency.missing" => "Install the exact missing dependency version required by this modpack.",
         "eula.rejected" => "Review Mojang's EULA and edit eula.txt manually if accepted.",
         _ => "Review the cited evidence and relevant file before changing the server."
     };
 
-    private static IReadOnlyList<LogPattern> LogPatterns() =>
-    [
-        new("java.oom", OutOfMemoryRegex(), FindingSeverity.Error, "Java ran out of memory",
-            "The JVM reported OutOfMemoryError; the cause may be heap sizing, native memory pressure, or a leak.", 100),
-        new("mixin.failure", MixinRegex(), FindingSeverity.Error, "Mixin transformation failed",
-            "A mod mixin could not apply, often due to a version mismatch or conflict.", 95),
-        new("dependency.missing", MissingDependencyRegex(), FindingSeverity.Error, "A mod dependency appears to be missing",
-            "The loader reported a missing or incompatible dependency.", 90),
-        new("world.load", WorldLoadRegex(), FindingSeverity.Error, "World loading failed",
-            "The log contains evidence that the configured world could not load.", 85)
-    ];
 
     private static string Sanitize(string value)
     {
@@ -327,18 +316,4 @@ public sealed partial class DiagnosticsService
         return value;
     }
 
-    private sealed record LogPattern(
-        string Code, Regex Regex, FindingSeverity Severity, string Title, string Cause, int Confidence);
-
-    [GeneratedRegex(@"OutOfMemoryError[^\r\n]*", RegexOptions.IgnoreCase)]
-    private static partial Regex OutOfMemoryRegex();
-
-    [GeneratedRegex(@"(?:Mixin apply failed|InvalidMixinException|MixinTransformerError)[^\r\n]*", RegexOptions.IgnoreCase)]
-    private static partial Regex MixinRegex();
-
-    [GeneratedRegex(@"(?:requires|depends on).{0,120}(?:missing|not found|incompatible)[^\r\n]*", RegexOptions.IgnoreCase)]
-    private static partial Regex MissingDependencyRegex();
-
-    [GeneratedRegex(@"(?:Failed to load world|Exception loading level|world.*corrupt)[^\r\n]*", RegexOptions.IgnoreCase)]
-    private static partial Regex WorldLoadRegex();
 }

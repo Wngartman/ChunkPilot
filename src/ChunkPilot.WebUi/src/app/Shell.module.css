@@ -53,6 +53,11 @@
 .navItem:focus-visible { outline-offset: -2px; }
 .errorBar > span { min-width: 0; max-height: 30vh; overflow-y: auto; overflow-wrap: anywhere; line-height: var(--cp-line-height); }
 .errorBar > button { flex: 0 0 var(--cp-control); min-height: var(--cp-control); }
+.errorBar > .errorHelp { flex: none; color: inherit; background: transparent; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 600px) {
+  .errorBar { flex-wrap: wrap; gap: 6px; }
+  .errorBar > span { width: 100%; }
+}
 .sidebarFooter small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 560px) {
   .shell { --cp-sidebar-width: 56px; }

@@ -24,6 +24,7 @@ import { runMeasuredNavigation } from '../app/performance';
 import { PluginConfigEditor } from './plugin-config/PluginConfigEditor';
 import { ConnectionSummary, connectionChoice } from './connectivity/ConnectionSummary';
 import { installedPackIdentity, installedPackUpdate } from './modpacks/installedPack';
+import { HeapRepair, LocalCheck, PortSuggestion, ServerScan } from './help/ServerChecks';
 import { ServerStartupStatus } from './ServerStartupStatus';
 
 type Tab = 'overview' | 'console' | 'players' | 'files' | 'content' | 'backups' | 'versions' | 'settings';
@@ -330,6 +331,7 @@ function Overview({ server, onTab, onSettings, onOpenHelp }: { server: ServerSum
   const memoryPercent = server.memoryBytes == null || !server.maximumMemoryBytes ? null : server.memoryBytes / server.maximumMemoryBytes * 100;
   return <>
     <ServerHealthPanel server={server} issues={snapshot.issues.filter(issue => issue.serverId === server.id)} onTab={onTab} onSettings={onSettings} onOpenHelp={onOpenHelp} />
+    <ServerScan key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onOpenHelp} />
     <div className={styles.overviewWorkbench}>
       <section className={styles.performanceSurface}><PanelTitle title="Live performance" meta={performanceState.status} /><div className={styles.performance}>{server.cpuPercent == null || server.samples.length < 2 ? <EmptyState title="No performance data" detail={performanceState.detail} /> : <><div className={styles.performanceHead}><strong>{server.cpuPercent.toFixed(1)}%</strong><span>CPU now · {bytes(server.memoryBytes)} memory</span></div><Sparkline values={server.samples.map(sample => sample.cpuPercent)} /><div className={styles.resourceBar}><span>Memory</span><i><b style={{ width: `${Math.min(100, memoryPercent ?? 0)}%` }} /></i><strong>{memoryPercent == null ? 'Unavailable' : `${memoryPercent.toFixed(0)}%`}</strong></div></>}</div></section>
       <aside className={styles.statusRail}>
@@ -341,7 +343,9 @@ function Overview({ server, onTab, onSettings, onOpenHelp }: { server: ServerSum
     </div>
     <div className={styles.overviewLower}>
       <section className={styles.panel}><PanelTitle title="Recent console" action={<Button variant="subtle" onClick={() => onTab('console')}>Open console</Button>} /><div className={styles.consolePreview}>{snapshot.console.length ? snapshot.console.slice(-7).map(line => <div key={line.sequence}><span>{new Date(line.timestamp).toLocaleTimeString()} </span>{line.text}</div>) : <p>No console output is available.</p>}</div></section>
-      <section className={styles.panel}><PanelTitle title="How to join" /><div className={styles.connectionPanel}><ConnectionSummary server={server} connectivity={connectivity} compact onManage={() => onSettings('Connectivity')} /></div></section>
+      <section className={styles.panel}><PanelTitle title="How to join" /><div className={styles.connectionPanel}><ConnectionSummary server={server} connectivity={connectivity} compact onManage={() => onSettings('Connectivity')} /></div>
+        <LocalCheck key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onOpenHelp} onNetwork={() => onSettings('Connectivity')} />
+      </section>
     </div>
   </>;
 }
@@ -354,18 +358,37 @@ function ServerHealthPanel({ server, issues, onTab, onSettings, onOpenHelp }: {
   onOpenHelp: (articleId: string) => void;
 }) {
   const [, refresh] = useState(0);
-  const visible = issues.filter(issue => window.localStorage.getItem(healthDismissalKey(issue)) !== 'dismissed').slice(0, 2);
-  if (!visible.length) return null;
-  const act = (issue: ServerHealthIssue) => {
-    if (issue.primaryAction === 'openConsole') onTab('console');
-    else if (issue.primaryAction === 'openConnectivity') onSettings('Connectivity');
-    else onOpenHelp(issue.articleId);
-  };
-  return <section className={styles.healthIssues} aria-label={`Current issues for ${server.name}`}>{visible.map(issue => <article key={`${issue.issueId}:${issue.evidenceFingerprint}`} data-severity={issue.severity}>
-    <CircleAlert size={18} aria-hidden="true" />
-    <div><strong>{issue.title}</strong><p>{issue.summary}</p><small>Evidence: {issue.evidenceSummary}</small></div>
-    <div className={page.actions}><Button onClick={() => onOpenHelp(issue.articleId)}>Troubleshoot</Button><Button variant="primary" onClick={() => act(issue)}>{issue.primaryAction === 'openConnectivity' ? 'Open networking' : issue.primaryAction === 'openConsole' ? 'Open console' : 'Open help'}</Button>{issue.dismissible && <Button variant="subtle" aria-label={`Dismiss ${issue.title}`} onClick={() => { window.localStorage.setItem(healthDismissalKey(issue), 'dismissed'); refresh(value => value + 1); }}>Dismiss</Button>}</div>
-  </article>)}</section>;
+  const [expanded, setExpanded] = useState(false);
+  const active = issues.filter(issue => window.localStorage.getItem(healthDismissalKey(issue)) !== 'dismissed');
+  if (!active.length) return null;
+  return <section className={styles.healthIssues} aria-label={`Current issues for ${server.name}`}>
+    {(expanded ? active : active.slice(0, 2)).map(issue => {
+      const report = issue.issueId.startsWith('crash:') ? server.crashAnalysis : null;
+      return <article key={`${issue.issueId}:${issue.evidenceFingerprint}`} data-severity={issue.severity}>
+        <CircleAlert size={18} aria-hidden="true" />
+        <div>
+          <strong>{issue.title}</strong>
+          <p>{issue.summary}</p>
+          {issue.evidenceSummary && issue.evidenceSummary !== issue.summary && <small>Evidence: {issue.evidenceSummary}</small>}
+          {report && <HeapRepair key={report.reportId} report={report} server={server} onResources={() => onSettings('Resources')} />}
+        </div>
+        <div className={page.actions}>
+          {issue.articleId === 'port-binding-failed' && server.gameKind === 'Minecraft' &&
+            <Button variant="primary" onClick={() => onSettings('General')}>Review server port</Button>}
+          {report && <CrashAnalysisPanel server={server} onConsole={() => onTab('console')} />}
+          <Button variant={report ? 'subtle' : 'primary'} onClick={() => onOpenHelp(issue.articleId)}>Troubleshoot</Button>
+          {!report && issue.primaryAction === 'openConnectivity' && <Button onClick={() => onSettings('Connectivity')}>Open networking</Button>}
+          {!report && issue.primaryAction === 'openConsole' && <Button onClick={() => onTab('console')}>Open console</Button>}
+          {issue.dismissible && <Button variant="subtle" aria-label={`Dismiss ${issue.title}`} onClick={() => {
+            window.localStorage.setItem(healthDismissalKey(issue), 'dismissed'); refresh(value => value + 1);
+          }}>Dismiss</Button>}
+        </div>
+      </article>;
+    })}
+    {active.length > 2 && <Button variant="subtle" onClick={() => setExpanded(!expanded)}>
+      {expanded ? 'Show fewer issues' : `Show all ${active.length} issues`}
+    </Button>}
+  </section>;
 }
 
 function healthDismissalKey(issue: ServerHealthIssue) {
@@ -380,21 +403,15 @@ function CrashAnalysisPanel({ server, onConsole }: { server: ServerSummary; onCo
   const confidence = report.confidence.replace(/([a-z])([A-Z])/g, '$1 $2');
   const canRetry = server.state === 'Crashed' || server.state === 'Stopped';
   return <>
-    <section className={styles.crashPanel} aria-labelledby={`crash-${report.reportId}`}>
-      <CircleAlert size={21} aria-hidden="true" />
-      <div className={styles.crashSummary}>
-        <div><StatusBadge tone={report.confidence === 'Unknown' ? 'warning' : 'danger'}>{confidence}</StatusBadge><span>{new Date(report.analyzedAt).toLocaleString()}</span></div>
-        <strong id={`crash-${report.reportId}`}>{report.title}</strong>
-        <p>{report.summary}</p>
-      </div>
-      <div className={styles.crashActions}><Button onClick={onConsole}>Open console</Button><Button variant="primary" onClick={() => setOpen(true)}>View analysis</Button></div>
-    </section>
+    <Button variant={report.memoryOffer || report.code === 'port.conflict' ? 'subtle' : 'primary'} onClick={() => setOpen(true)}>View analysis</Button>
     <Dialog open={open} wide title="Crash analysis" onClose={() => setOpen(false)} footer={<>
-      <Button onClick={() => setOpen(false)}>Close</Button>
-      <Button disabled={busy.has('diagnostics.bundle')} onClick={() => void command('diagnostics.bundle', { serverId: server.id })}>Create support bundle</Button>
+      <Button onClick={() => { setOpen(false); onConsole(); }}>Open console</Button>
+      <Button disabled={busy.has('diagnostics.bundle')} onClick={() => void command('diagnostics.bundle', { serverId: server.id }).catch(() => undefined)}>Create support bundle</Button>
       <Button variant="primary" disabled={!canRetry || busy.has('servers.start')} onClick={() => { setOpen(false); void command('servers.start', { serverId: server.id }); }}>Retry start</Button>
     </>}>
       <div className={styles.crashDetails}>
+        <section><h3>{report.title}</h3><p>{report.summary}</p></section>
+        <section><h3>Recommended next steps</h3>{report.recommendedSteps.length ? <ol className={styles.crashSteps}>{report.recommendedSteps.map(step => <li key={step}>{step}</li>)}</ol> : <p>Review the console and local logs before retrying. ChunkPilot did not identify a safe automatic repair.</p>}</section>
         <div className={styles.crashDetailGrid}>
           <Detail label="Confidence" value={confidence} />
           <Detail label="Exit code" value={report.exitCode == null ? 'Unavailable' : String(report.exitCode)} />
@@ -406,7 +423,6 @@ function CrashAnalysisPanel({ server, onConsole }: { server: ServerSummary; onCo
         <section><header><h3>Local evidence</h3><Button variant="subtle" onClick={() => void command('diagnostics.openLogs', { serverId: server.id })}>Open logs</Button></header>
           {report.evidence.length ? <div className={styles.crashEvidence}>{report.evidence.map(item => <div key={`${item.source}:${item.excerpt}`}><span>{item.source}</span><code>{item.excerpt}</code></div>)}</div> : <p>No bounded log excerpt identified a reliable cause.</p>}
         </section>
-        <section><h3>Recommended next steps</h3>{report.recommendedSteps.length ? <ol className={styles.crashSteps}>{report.recommendedSteps.map(step => <li key={step}>{step}</li>)}</ol> : <p>Review the console and local logs before retrying. ChunkPilot did not identify a safe automatic repair.</p>}</section>
       </div>
     </Dialog>
   </>;
@@ -1226,6 +1242,7 @@ function VersionsPage({ server }: { server: ServerSummary }) {
 
 function ServerSettingsPage({ server, initialCategory }: { server: ServerSummary; initialCategory: string }) {
   const received = useAppStore(state => state.snapshot!.serverSettings);
+  const busyPort = useAppStore(state => state.busy.has('diagnostics.suggestPort'));
   const authoritative = received?.serverId === server.id ? received : null;
   const command = useAppStore(state => state.command);
   const [category, setCategory] = useState(initialCategory);
@@ -1253,10 +1270,12 @@ function ServerSettingsPage({ server, initialCategory }: { server: ServerSummary
   const categories = ['Appearance', 'General', 'Gameplay', 'Resources', 'Connectivity'];
   const update = <K extends keyof typeof draft>(key: K, value: (typeof draft)[K]) => setDraft(valueDraft => valueDraft ? { ...valueDraft, [key]: value } : valueDraft);
   const motdError = validateMotd(draft.motd);
+  const portError = !Number.isInteger(draft.port) || draft.port < 1 || draft.port > 65535
+    ? 'Enter a port from 1 to 65535 in General.' : null;
   const memoryError = !maximumMemoryValid || !initialMemoryValid || draft.minimumRamMb < 512 || draft.minimumRamMb > draft.maximumRamMb
     ? 'Fix the memory values in Resources before saving.' : null;
   const save = async () => {
-    if (motdError || memoryError) return;
+    if (motdError || memoryError || portError) return;
     setSaving(true);
     try {
       await command('settings.saveServer', { ...draft, serverId: server.id, iconPngBase64: stagedIconEdit ? null : stagedIcon?.split(',', 2)[1] ?? null, ...(stagedIconEdit ? { iconEdit: stagedIconEdit } : {}) });
@@ -1267,12 +1286,25 @@ function ServerSettingsPage({ server, initialCategory }: { server: ServerSummary
   };
   return <div className={styles.settingsLayout}><nav className={styles.settingsNav} aria-label="Server settings categories">{categories.map(item => <button key={item} data-selected={category === item} onClick={() => setCategory(item)}>{item}</button>)}</nav><div>
     {category === 'Appearance' ? <div className={appearance.appearanceStack}><section className={appearance.appearancePanel}><div className={appearance.appearanceIntro}><div><h2>Server appearance</h2><p>Your icon and message in Minecraft’s server list. Preview changes before saving.</p></div><StatusBadge tone={server.state === 'Running' && draft.motd !== baseline.motd ? 'warning' : 'neutral'}>{server.state === 'Running' && draft.motd !== baseline.motd ? 'Restart required' : 'Vanilla server list'}</StatusBadge></div><IconCropEditor serverId={server.id} serverName={server.name} savedIconUrl={server.iconUrl} stagedIconUrl={stagedIcon} resetToken={editorReset} onStagedIcon={(value, edit) => { setStagedIcon(value); setStagedIconEdit(edit ?? null); }} /><MotdEditor serverName={draft.name} serverIconUrl={stagedIcon ?? server.iconUrl} savedRaw={baseline.motd} resetToken={editorReset} onChange={value => update('motd', value)} /></section></div> : <section className={styles.settingsForm}>
-      {category === 'General' && <><Setting label="Server name" detail="Changes the display name only, not your folder or world."><div className={page.actions}><TextInput value={draft.name} readOnly /><Button onClick={() => void command('servers.rename', { serverId: server.id })}>Rename</Button></div></Setting><Setting label="Server port" detail="Changing the port does not create firewall or router access."><TextInput type="number" min={1} max={65535} value={draft.port} onChange={event => update('port', Number(event.target.value))} /></Setting></>}
+      {category === 'General' && <>
+        <Setting label="Server name" detail="Renaming keeps the same folder and world.">
+          <div className={page.actions}><TextInput value={draft.name} readOnly /><Button onClick={() => void command('servers.rename', { serverId: server.id })}>Rename</Button></div>
+        </Setting>
+        <Setting label="Server port" detail={draft.port === baseline.port
+          ? 'Changing the port does not create firewall or router access.'
+          : 'After saving, restart the server and share the new address. Check firewall and router rules if needed.'}>
+          <div className={page.actions}>
+            <TextInput aria-label="Server port" type="number" min={1} max={65535} value={draft.port || ''}
+              disabled={saving || busyPort} onChange={event => update('port', Number(event.target.value))} />
+            <PortSuggestion server={server} disabled={saving} onSuggest={port => update('port', port)} />
+          </div>
+        </Setting>
+      </>}
       {category === 'Gameplay' && <><Setting label="Maximum players" detail="The slot limit reported by the server."><TextInput type="number" min={1} max={1000} value={draft.maximumPlayers} onChange={event => update('maximumPlayers', Number(event.target.value))} /></Setting><Setting label="Difficulty" detail="Applied through server.properties and may require restart."><SelectInput aria-label="Difficulty" value={draft.difficulty} onChange={event => update('difficulty', event.target.value)}>{!['peaceful', 'easy', 'normal', 'hard'].includes(draft.difficulty) && <option value={draft.difficulty}>Custom value: {draft.difficulty || '(empty)'}</option>}<option value="peaceful">Peaceful</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></SelectInput></Setting><Setting label="Player versus player" detail="Allow players to damage one another."><Toggle label="Player versus player" value={draft.pvp} onChange={value => update('pvp', value)} /></Setting></>}
       {category === 'Resources' && <><Setting label="Memory" detail="Most small Vanilla servers run well with 2–4 GB. Choose a preset or enter an exact amount."><MemoryControl key={`maximum-${editorReset}`} valueMib={draft.maximumRamMb} onChange={value => update('maximumRamMb', value)} onValidityChange={setMaximumMemoryValid} hostTotalBytes={useAppStore.getState().snapshot?.host.totalMemoryBytes} ariaLabel="Maximum server memory" /></Setting><Setting label="Advanced" detail="Initial memory controls Java's starting heap. It must not exceed maximum memory."><details className={styles.resourceAdvanced}><summary>Initial memory</summary><MemoryControl key={`initial-${editorReset}`} valueMib={draft.minimumRamMb} onChange={value => update('minimumRamMb', value)} onValidityChange={setInitialMemoryValid} hostTotalBytes={null} ariaLabel="Initial server memory" minimumMib={512} maximumMib={draft.maximumRamMb} /></details></Setting></>}
       {category === 'Connectivity' && <ConnectivitySettings server={server} />}
     </section>}
-    {dirty && <div className={styles.sticky} role="status"><span>{motdError ?? memoryError ?? (server.state === 'Running' && draft.motd !== baseline.motd ? 'Unsaved changes · restart required for MOTD' : 'Unsaved server settings')}</span><div className={page.actions}><Button disabled={saving} onClick={discard}>Discard</Button><Button variant="primary" disabled={saving || Boolean(motdError) || Boolean(memoryError)} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</Button></div></div>}
+    {dirty && <div className={styles.sticky} role="status"><span>{portError ?? motdError ?? memoryError ?? (server.state === 'Running' && draft.motd !== baseline.motd ? 'Unsaved changes · restart required for MOTD' : 'Unsaved server settings')}</span><div className={page.actions}><Button disabled={saving || busyPort} onClick={discard}>Discard</Button><Button variant="primary" disabled={saving || busyPort || Boolean(portError) || Boolean(motdError) || Boolean(memoryError)} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</Button></div></div>}
   </div></div>;
 }
 

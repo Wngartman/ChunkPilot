@@ -253,7 +253,7 @@ public partial class WebUiWindow : Window
         {
             "www.minecraft.net", "minecraft.net", "help.minecraft.net",
             "docs.papermc.io", "docs.fabricmc.net", "docs.neoforged.net", "docs.minecraftforge.net",
-            "support.modrinth.com", "learn.microsoft.com", "docs.oracle.com", "minecraft.wiki", "starlink.com"
+            "support.modrinth.com", "support.curseforge.com", "learn.microsoft.com", "docs.oracle.com", "minecraft.wiki", "starlink.com"
         };
         if (!allowedHosts.Contains(uri.Host))
             throw new ArgumentException("That help source host is not allowed.");
@@ -663,6 +663,71 @@ public partial class WebUiWindow : Window
                 Select(parameters);
                 viewModel.OpenServerFolderCommand.Execute(null);
                 break;
+            case "diagnostics.suggestPort":
+            case "diagnostics.scan":
+            case "diagnostics.localConnection":
+            case "diagnostics.applyMemory":
+            {
+                var target = Guid.Parse(RequiredString(parameters, "serverId", 64));
+                if (viewModel.SelectedServer is not { } current || current.Definition.Id != target ||
+                    viewModel.WebUiDetailsServerId != target)
+                    throw new InvalidOperationException("Wait for this server to finish loading, then try again.");
+                if (method == "diagnostics.suggestPort")
+                {
+                    if (current.Definition.GameKind != ServerGameKind.Minecraft ||
+                        current.State is not (ServerState.Stopped or ServerState.Crashed) || current.RootProcessId is > 0)
+                        throw new InvalidOperationException("Stop the server before checking alternative ports.");
+                    var configured = viewModel.Servers.Select(item => item.Definition.Port).Append(viewModel.PropertyPort).ToArray();
+                    var suggestion = await Task.Run(() => DiagnosticsService.SuggestServerPort(configured)).ConfigureAwait(true);
+                    return JsonSerializer.SerializeToNode(new { serverId = target, port = suggestion }, WebUiProtocol.Json);
+                }
+                if (method == "diagnostics.scan")
+                {
+                    var findings = await client.SendAsync<IReadOnlyList<DiagnosticFinding>>("Diagnostics",
+                        new ServerIdRequest(target)).ConfigureAwait(true);
+                    return JsonSerializer.SerializeToNode(new
+                    {
+                        serverId = target,
+                        checks = findings.Count,
+                        findings = findings.Where(item => item.Severity is not FindingSeverity.Pass)
+                            .DistinctBy(item => item.Code).Take(12).Select(item => new
+                            {
+                                title = new string(SecretRedactor.Redact(item.Title).Take(180).ToArray()),
+                                detail = item.LikelyCause,
+                                articleId = item.Code switch
+                                {
+                                    "server.path" or "launch.working" => "server-folder",
+                                    "launch.executable" => "server-executable",
+                                    "jar.duplicate" => "mod-duplicate",
+                                    "disk.free" or "disk.unavailable" => "disk-full-or-write-failed",
+                                    _ => TroubleshootingService.GuideFor(item.Code)
+                                }
+                            })
+                    }, WebUiProtocol.Json);
+                }
+                if (method == "diagnostics.localConnection")
+                {
+                    var test = await client.SendAsync<ConnectionTestResult>("ConnectionTest",
+                        new ConnectionTestRequest(target, false)).ConfigureAwait(true);
+                    return JsonSerializer.SerializeToNode(new
+                    {
+                        serverId = target, process = test.ProcessRunning.ToString(), listener = test.PortListening.ToString(),
+                        status = test.MinecraftResponds.ToString(), firewall = test.FirewallAssessment.ToString(),
+                        detail = test.Interpretation
+                    }, WebUiProtocol.Json);
+                }
+                if (!RequiredBool(parameters, "confirmed") || viewModel.IsBusy || viewModel.HasMemoryChanges)
+                    throw new InvalidOperationException("Finish pending edits and confirm the RAM change first.");
+                var change = new RamUpdateRequest(target, current.Definition.MinimumRamMb,
+                    RequiredInt(parameters, "proposedMb", 512, 24576),
+                    Guid.Parse(RequiredString(parameters, "reportId", 64)), RequiredInt(parameters, "currentMb", 512, 24576));
+                if (!CrashMemoryAdvice.Matches(WebUiSnapshotMapper.MemoryOffer(viewModel, current), current.Definition, change))
+                    throw new InvalidOperationException("This memory recommendation changed. Review it again.");
+                var saved = await client.SendAsync<OperationResult>("UpdateRam", change).ConfigureAwait(true);
+                if (!saved.Success) throw new InvalidOperationException(saved.Message);
+                await viewModel.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
+                return JsonSerializer.SerializeToNode(new { serverId = target, maximumRamMb = change.MaximumRamMb }, WebUiProtocol.Json);
+            }
             case "diagnostics.openLogs":
                 Select(parameters);
                 viewModel.OpenLogsFolderCommand.Execute(null);

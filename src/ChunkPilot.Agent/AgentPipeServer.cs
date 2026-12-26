@@ -1542,6 +1542,15 @@ public sealed class AgentPipeServer
                 if (MemoryAllocationPolicy.ValidatePair(input.MinimumRamMb, input.MaximumRamMb) is { } memoryProblem)
                     throw new ArgumentException(memoryProblem);
                 var host = supervisor.SampleHost();
+                if (input.CrashReportId is not null || input.ExpectedMaximumMb is not null)
+                {
+                    var activeLimits = supervisor.Definitions.Where(item => item.Id != input.ServerId &&
+                        supervisor.Get(item.Id).State is not (ServerState.Stopped or ServerState.Crashed))
+                        .Sum(item => item.MaximumRamMb);
+                    var offer = CrashMemoryAdvice.Recommend(managed.Snapshot(0), host, activeLimits);
+                    if (!CrashMemoryAdvice.Matches(offer, managed.Definition, input))
+                        throw new InvalidOperationException("Server state or available memory changed. Review the current recommendation.");
+                }
                 var totalConfigured = supervisor.Definitions.Where(item => item.Id != input.ServerId).Sum(item => item.MaximumRamMb)
                                       + input.MaximumRamMb;
                 var warnings = RamRecommendationCalculator.Validate(
@@ -1811,7 +1820,7 @@ public sealed class AgentPipeServer
             {
                 var input = Deserialize<ServerIdRequest>(request);
                 return JsonSerializer.SerializeToElement(
-                    await diagnostics.AnalyzeAsync(supervisor.Get(input.ServerId).Definition, cancellationToken).ConfigureAwait(false),
+                    await diagnostics.AnalyzeAsync(supervisor.Get(input.ServerId).Snapshot(250), cancellationToken).ConfigureAwait(false),
                     ProtocolJson.Options);
             }
             case "Troubleshoot":

@@ -1,0 +1,305 @@
+[
+  {
+    "id": "whitelist-denied",
+    "category": "Players",
+    "title": "A player is blocked by the whitelist",
+    "aliases": [
+      "allow list",
+      "allowlist",
+      "whitelisted",
+      "white list"
+    ],
+    "signatures": [
+      "You are not white-listed",
+      "You are not whitelisted",
+      "not on the whitelist"
+    ],
+    "summary": "The server or a plugin did not find this account on its allowed list.",
+    "steps": [
+      "Verify the exact server and player name.",
+      "Open Players and check the whitelist entry for that account.",
+      "Add only the intended account and ask it to reconnect."
+    ],
+    "warning": "Keep the whitelist enabled if the server is private.",
+    "destination": "players",
+    "source": "properties",
+    "code": "whitelist-denied",
+    "confidence": 86
+  },
+  {
+    "id": "authentication-or-session-failed",
+    "category": "Players",
+    "title": "Minecraft could not verify a session",
+    "aliases": [
+      "invalid session",
+      "login",
+      "authentication servers"
+    ],
+    "signatures": [
+      "Failed to verify username",
+      "Authentication servers are down",
+      "Invalid session",
+      "Couldn't verify username because servers are unavailable"
+    ],
+    "summary": "A login expired, the authentication service is unavailable or the server cannot reach it.",
+    "steps": [
+      "Check whether just one account fails.",
+      "Have that player restart the official launcher and sign in again.",
+      "For widespread failures, verify host time and service availability before retrying."
+    ],
+    "warning": "Keep online authentication enabled. Never request a player’s token.",
+    "destination": "players",
+    "source": "multiplayer",
+    "code": "auth.session",
+    "confidence": 88
+  },
+  {
+    "id": "client-server-version-mismatch",
+    "category": "Players",
+    "title": "The client and server versions differ",
+    "aliases": [
+      "outdated server",
+      "outdated client",
+      "incompatible protocol"
+    ],
+    "signatures": [
+      "Outdated client",
+      "Outdated server",
+      "Incompatible client",
+      "Incompatible protocol version"
+    ],
+    "summary": "The game protocol or edition does not match the server.",
+    "steps": [
+      "Check the edition and game version in Overview.",
+      "Select that exact version in the launcher.",
+      "For a pack, also compare loader and pack release before reconnecting."
+    ],
+    "warning": "Do not downgrade the live world to suit one client.",
+    "destination": "versions",
+    "source": "multiplayer",
+    "code": "client-server-version-mismatch",
+    "confidence": 91
+  },
+  {
+    "id": "operator-permission-problem",
+    "category": "Players",
+    "title": "Commands say permission denied",
+    "aliases": [
+      "op",
+      "operator",
+      "permissions",
+      "cannot use commands"
+    ],
+    "signatures": [
+      "You do not have permission",
+      "Unknown or incomplete command"
+    ],
+    "summary": "The account may lack a permission, or the command may belong to another server build.",
+    "steps": [
+      "Check the command syntax and whether the providing plugin loaded.",
+      "Review the player’s role in Players.",
+      "Grant only the specific permission required through the permission system in use."
+    ],
+    "warning": "Operator access can change the world and other accounts.",
+    "destination": "players",
+    "source": "properties"
+  },
+  {
+    "id": "players-banned",
+    "category": "Players",
+    "title": "An account or address is banned",
+    "aliases": [
+      "unban",
+      "ip ban",
+      "blocked player"
+    ],
+    "signatures": [
+      "You are banned from this server",
+      "Your IP address is banned"
+    ],
+    "summary": "A server ban or moderation plugin is refusing the connection.",
+    "steps": [
+      "Read the kick reason and expiration time.",
+      "Check the exact account and moderation history.",
+      "Only the owner should review or reverse the matching restriction."
+    ],
+    "warning": "Shared addresses can belong to multiple players. Avoid broad changes.",
+    "destination": "players",
+    "source": "multiplayer",
+    "code": "players-banned",
+    "confidence": 86
+  },
+  {
+    "id": "players-full",
+    "category": "Players",
+    "title": "The server is full",
+    "aliases": [
+      "player slots",
+      "max players"
+    ],
+    "signatures": [
+      "The server is full",
+      "Server is full"
+    ],
+    "summary": "The player limit or a reserved-slot policy has been reached.",
+    "steps": [
+      "Compare the online count with the limit.",
+      "Check for reserved slots or a proxy limit.",
+      "Review available resources before increasing capacity."
+    ],
+    "warning": "More slots do not create more CPU or memory.",
+    "destination": "players",
+    "source": "properties",
+    "code": "players-full",
+    "confidence": 86
+  },
+  {
+    "id": "players-duplicate",
+    "category": "Players",
+    "title": "An account appears connected twice",
+    "aliases": [
+      "duplicate login",
+      "already online"
+    ],
+    "signatures": [
+      "You logged in from another location",
+      "multiplayer.disconnect.duplicate_login",
+      "already connected to this server"
+    ],
+    "summary": "A second login or a stale connection may still own the account session.",
+    "steps": [
+      "Close the duplicate client and wait for the old session to leave.",
+      "Reconnect once from the intended launcher.",
+      "Review account activity if the other login was unexpected."
+    ],
+    "warning": "Do not share sign-in codes or change server authentication.",
+    "destination": "players",
+    "source": "multiplayer",
+    "code": "players-duplicate",
+    "confidence": 80
+  },
+  {
+    "id": "players-chat",
+    "category": "Players",
+    "title": "Chat or profile verification failed",
+    "aliases": [
+      "secure profile",
+      "chat disabled",
+      "public key"
+    ],
+    "signatures": [
+      "Missing profile public key",
+      "Failed to validate profile key",
+      "Chat message validation failure"
+    ],
+    "summary": "Client session keys, system time or a proxy can interfere with profile checks.",
+    "steps": [
+      "Restart the client and refresh sign-in.",
+      "Verify the time on client and server.",
+      "Compare a matching unmodified client and check proxy compatibility."
+    ],
+    "warning": "Do not turn off profile verification as a first fix.",
+    "destination": "players",
+    "source": "multiplayer",
+    "code": "players-chat",
+    "confidence": 79
+  },
+  {
+    "id": "players-flying",
+    "category": "Players",
+    "title": "A player is kicked for flying",
+    "aliases": [
+      "floating",
+      "elytra kick",
+      "flight"
+    ],
+    "signatures": [
+      "Flying is not enabled on this server",
+      "was kicked for floating too long"
+    ],
+    "summary": "Server movement rules detected unsupported movement, sometimes from a mod or lag.",
+    "steps": [
+      "Record which ability or location triggers the kick.",
+      "Check whether the pack intentionally requires flight.",
+      "Compare server rules and anti-cheat settings with that pack’s instructions."
+    ],
+    "warning": "Changing flight policy affects every player.",
+    "destination": "console",
+    "source": "properties",
+    "code": "players-flying",
+    "confidence": 82
+  },
+  {
+    "id": "players-bedrock",
+    "category": "Players",
+    "title": "Bedrock players cannot join a Java server",
+    "aliases": [
+      "crossplay",
+      "phone",
+      "console player",
+      "bedrock"
+    ],
+    "signatures": [
+      "Incompatible edition",
+      "Unable to connect to world"
+    ],
+    "summary": "Java and Bedrock normally use different protocols. Crossplay requires a compatible bridge.",
+    "steps": [
+      "Confirm the player’s edition and the actual server software.",
+      "Check that the bridge started and supports both installed versions.",
+      "Use its documented Bedrock address, transport and port."
+    ],
+    "warning": "Do not open a guessed UDP port or turn off authentication.",
+    "destination": "connectivity",
+    "source": "multiplayer"
+  },
+  {
+    "id": "players-multiplayer",
+    "category": "Players",
+    "title": "Multiplayer is unavailable in the launcher",
+    "aliases": [
+      "parental controls",
+      "child account",
+      "grey button"
+    ],
+    "signatures": [
+      "Multiplayer is disabled",
+      "Check your Microsoft account settings"
+    ],
+    "summary": "Account multiplayer permissions or a disconnected launcher can prevent joining before the server is contacted.",
+    "steps": [
+      "Confirm the launcher is signed in to the intended account.",
+      "Check multiplayer permissions with the family organizer where applicable.",
+      "Restart the game and compare with another known server."
+    ],
+    "warning": "Server operator rights cannot override account restrictions.",
+    "destination": "players",
+    "source": "accounts"
+  },
+  {
+    "id": "players-pack",
+    "category": "Players",
+    "title": "A required resource pack failed",
+    "aliases": [
+      "texture pack",
+      "resource pack declined",
+      "sha1"
+    ],
+    "signatures": [
+      "Failed to download resource pack",
+      "declined the required resource pack",
+      "Resource pack hash mismatch"
+    ],
+    "summary": "The client declined the pack or could not verify the supplied archive.",
+    "steps": [
+      "Check the client’s per-server pack setting.",
+      "Verify the configured URL delivers the intended ZIP and the hash matches that file.",
+      "Test the new archive with a single client."
+    ],
+    "warning": "Avoid private download links that reveal credentials to joining clients.",
+    "destination": "files",
+    "source": "properties",
+    "code": "players-pack",
+    "confidence": 82
+  }
+]

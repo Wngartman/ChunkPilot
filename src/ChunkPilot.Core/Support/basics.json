@@ -1,0 +1,149 @@
+[
+  {
+    "id": "first-server",
+    "category": "Getting started",
+    "title": "Start a server and check that it works",
+    "aliases": [
+      "create server",
+      "first setup",
+      "how to play",
+      "start game"
+    ],
+    "signatures": [
+      "Ready to join",
+      "Done preparing"
+    ],
+    "summary": "An initial local connection separates game setup from internet sharing.",
+    "steps": [
+      "Choose the same edition and game version as your players. For a pack, match its exact release.",
+      "Start with a new world or import a copy, then wait for readiness in Console.",
+      "Join locally with the address in Share before choosing a broader network scope."
+    ],
+    "warning": "Keep your first verified backup before inviting players or installing extra content.",
+    "destination": "console",
+    "source": "start"
+  },
+  {
+    "id": "first-crash",
+    "category": "Getting started",
+    "title": "Find the useful line in a crash report",
+    "aliases": [
+      "read logs",
+      "caused by",
+      "support bundle",
+      "diagnose",
+      "error code"
+    ],
+    "signatures": [
+      "Caused by",
+      "Crash report saved to"
+    ],
+    "summary": "The final exit line is often less useful than the named exception preceding it.",
+    "steps": [
+      "Open the server Overview and read the diagnosis and evidence.",
+      "In Console, compare the first error with the deepest relevant Caused by line.",
+      "Search for that phrase here or open the matching local crash report."
+    ],
+    "warning": "Review any support bundle for names, paths, addresses and credentials before sharing.",
+    "destination": "console",
+    "source": "paper"
+  },
+  {
+    "id": "first-share",
+    "category": "Getting started",
+    "title": "Which address should friends use?",
+    "aliases": [
+      "ip address",
+      "share",
+      "invite friends",
+      "join server",
+      "localhost"
+    ],
+    "signatures": [
+      "127.0.0.1",
+      "localhost",
+      "LAN address"
+    ],
+    "summary": "The correct address depends on whether players use this PC, the same network or the internet.",
+    "steps": [
+      "Use the local address only on the server PC.",
+      "Use the LAN address for friends at home.",
+      "For remote players, review Connectivity and verify the public path separately."
+    ],
+    "warning": "Only send connection details to intended players. Never send remote administration credentials.",
+    "destination": "connectivity",
+    "source": "multiplayer"
+  },
+  {
+    "id": "first-import",
+    "category": "Getting started",
+    "title": "Add an existing server safely",
+    "aliases": [
+      "add existing",
+      "import server",
+      "server folder",
+      "move pc"
+    ],
+    "signatures": [
+      "Add existing",
+      "Managed copy"
+    ],
+    "summary": "An existing installation may depend on local Java paths, scripts and external files.",
+    "steps": [
+      "Stop the original process and make a backup.",
+      "Choose the folder containing the actual server files and review the detected launch settings.",
+      "Test a copy locally and verify the right world and player list."
+    ],
+    "warning": "Keep the original until a clean start, save and second start succeed.",
+    "destination": "files",
+    "source": "start"
+  },
+  {
+    "id": "first-stopping",
+    "category": "Getting started",
+    "title": "The server takes a long time to stop",
+    "aliases": [
+      "stuck stopping",
+      "save first",
+      "stuck thread",
+      "force stop"
+    ],
+    "signatures": [
+      "Stuck Thread",
+      "Saving worlds",
+      "Stopping server"
+    ],
+    "summary": "A large world may finish saving before background threads leave the process.",
+    "steps": [
+      "Watch Console for save completion and shutdown progress.",
+      "Wait for the process to exit and the port to be released.",
+      "If the same worker repeatedly hangs, check its owning mod on a test copy."
+    ],
+    "warning": "Force stop can lose unsaved progress. Never start a second instance on the same world.",
+    "destination": "console",
+    "source": "paper"
+  },
+  {
+    "id": "first-backup",
+    "category": "Getting started",
+    "title": "Prepare for a risky change",
+    "aliases": [
+      "safe update",
+      "before adding mods",
+      "make a backup"
+    ],
+    "signatures": [
+      "Create backup",
+      "Verify backup"
+    ],
+    "summary": "A recoverable checkpoint includes the world and the release needed to read it.",
+    "steps": [
+      "Record the game, loader and pack release.",
+      "Create a backup and verify its status and scope.",
+      "Keep a separate copy of configuration and any data outside that scope."
+    ],
+    "warning": "Do not proceed with a migration if recovery is untested.",
+    "destination": "backups",
+    "source": "update"
+  }
+]
