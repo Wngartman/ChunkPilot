@@ -27,7 +27,7 @@ export function ServerScan({ server, onHelp, status, action }: {
       setResult(next);
     } catch { setFailed(true); }
   };
-  return <div role="group" className={styles.scan} data-embedded={!!status} aria-label="Server checks">
+  return <div role="group" className={styles.scan} data-embedded={!action} aria-label="Server checks">
     <div className={styles.row}>
       {status ? <h2><Activity size={16} />Live performance</h2> : <strong>{action ?? 'Server checks'}</strong>}
       {status && <span>{status}</span>}

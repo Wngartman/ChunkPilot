@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Archive, Box, Check, CircleAlert, CircleHelp, CloudOff, Code2, File, Folder, FolderOpen, Globe2, History, MoreHorizontal, Play, RotateCw, Send, Server as ServerIcon, Settings, Share2, ShieldCheck, Square, Terminal, Trash2, Users, Wifi, X } from '../design-system/Icons';
+import { Archive, Box, Check, CircleAlert, CircleHelp, Code2, File, Folder, FolderOpen, Globe2, History, MoreHorizontal, Play, RotateCw, Send, Server as ServerIcon, Settings, Share2, ShieldCheck, Square, Terminal, Trash2, Users, Wifi, X } from '../design-system/Icons';
 import type { ConnectivitySnapshot, ManagedContentOperation, MigrationResolutionChoice, PlayerEntry, PluginInventoryEntry, PluginInstallPlan, PluginProject, PluginProviderStatus, PluginRelease, ServerDeletionMode, ServerDeletionPreflight, ServerHealthIssue, ServerSummary, TextFileContent, UpdateMigrationReview, UpdateSummary, VersionEntry } from '../bridge/types';
 import { Button, IconButton, ConfirmDialog, Dialog, EmptyState, PanelTitle, SearchInput, SelectInput, Sparkline, StatusBadge, Switch, TextInput } from '../design-system/Primitives';
 import { ActionMenu } from '../design-system/ActionMenu';
@@ -28,6 +28,12 @@ import { HeapRepair, LocalCheck, PortSuggestion, ServerScan } from './help/Serve
 import { ServerStartupStatus } from './ServerStartupStatus';
 
 type Tab = 'overview' | 'console' | 'players' | 'files' | 'content' | 'backups' | 'versions' | 'settings';
+function tabAvailable(server: ServerSummary, tab: Tab) {
+  if (tab === 'overview' || tab === 'settings') return true;
+  if (tab === 'content') return server.capabilities.content !== 'unsupported';
+  return server.capabilities[tab];
+}
+
 interface PaperBuildEvidence {
   id: number;
   label: string;
@@ -86,7 +92,7 @@ export function ServerWorkspace({ serverId, onOpenHelp = () => undefined }: { se
   const query = new URLSearchParams(window.location.search);
   const requestedTab = query.get('tab') as Tab | null;
   const requestedSettingsCategory = query.get('settings');
-  const [tab, setTab] = useState<Tab>(() => requestedTab && ['overview', 'console', 'players', 'files', 'content', 'backups', 'versions', 'settings'].includes(requestedTab) ? requestedTab : 'overview');
+  const [selectedTab, setTab] = useState<Tab>(() => requestedTab && ['overview', 'console', 'players', 'files', 'content', 'backups', 'versions', 'settings'].includes(requestedTab) ? requestedTab : 'overview');
   const [settingsCategory, setSettingsCategory] = useState(() => requestedSettingsCategory && ['Appearance', 'General', 'Gameplay', 'Resources', 'Connectivity'].includes(requestedSettingsCategory) ? requestedSettingsCategory : 'Appearance');
   const [menuOpen, setMenuOpen] = useState(() => { const query = new URLSearchParams(window.location.search); return query.get('menu') === 'open' || query.get('mode') === 'menu'; });
   const [shareOpen, setShareOpen] = useState(() => query.get('mode')?.startsWith('share') === true);
@@ -95,6 +101,7 @@ export function ServerWorkspace({ serverId, onOpenHelp = () => undefined }: { se
   const closeShare = useCallback(() => setShareOpen(false), []);
   const navigate = useGuardedNavigation();
   const server = snapshot.servers.find(item => item.id === serverId);
+  const tab = server && tabAvailable(server, selectedTab) ? selectedTab : 'overview';
   const scopedSnapshotReady = Boolean(server && snapshot.selectedServerId === server.id);
   const detailsReady = Boolean(server && snapshot.workspace?.serverId === server.id && snapshot.workspace.state === 'Ready');
   const [showColdOpening, setShowColdOpening] = useState(false);
@@ -110,15 +117,15 @@ export function ServerWorkspace({ serverId, onOpenHelp = () => undefined }: { se
   }, [server?.id, tab]);
   useEffect(() => { if (server && scopedSnapshotReady) void command('workspace.load', { serverId: server.id, destination: tab }).catch(() => undefined); }, [tab, server?.id, scopedSnapshotReady]);
   if (!server) return null;
-  const tabs: { id: Tab; label: string; icon: typeof ServerIcon; enabled: boolean }[] = [
-    { id: 'overview', label: 'Overview', icon: ServerIcon, enabled: true },
-    { id: 'console', label: 'Console', icon: Terminal, enabled: server.capabilities.console },
-    { id: 'players', label: 'Players', icon: Users, enabled: server.capabilities.players },
-    { id: 'files', label: 'Files', icon: Folder, enabled: server.capabilities.files },
-    { id: 'content', label: contentLabel(server), icon: Box, enabled: true },
-    { id: 'backups', label: 'Backups', icon: Archive, enabled: server.capabilities.backups },
-    { id: 'versions', label: 'Versions', icon: History, enabled: server.capabilities.versions },
-    { id: 'settings', label: 'Settings', icon: Settings, enabled: true }
+  const tabs: { id: Tab; label: string; icon: typeof ServerIcon }[] = [
+    { id: 'overview', label: 'Overview', icon: ServerIcon },
+    { id: 'console', label: 'Console', icon: Terminal },
+    { id: 'players', label: 'Players', icon: Users },
+    { id: 'files', label: 'Files', icon: Folder },
+    { id: 'content', label: contentLabel(server), icon: Box },
+    { id: 'backups', label: 'Backups', icon: Archive },
+    { id: 'versions', label: 'Versions', icon: History },
+    { id: 'settings', label: 'Settings', icon: Settings }
   ];
   const isRunning = server.state === 'Running';
   const lifecyclePending = busy.has('servers.start') || busy.has('servers.stop') || busy.has('servers.restart');
@@ -143,7 +150,7 @@ export function ServerWorkspace({ serverId, onOpenHelp = () => undefined }: { se
   return <div ref={workspace} className={styles.workspace} data-console={tab === 'console' || undefined}>
     <section className={styles.hero}>
       <div className={styles.heroInner}><div className={styles.heroTop}>
-        <div className={styles.identity}><div className={styles.serverIcon}>{server.iconUrl ? <img src={server.iconUrl} alt="" aria-hidden="true" /> : <ServerIcon size={22} />}</div><div><h1 title={server.name}>{server.name}</h1><div className={styles.meta}><StatusBadge tone={tone(server)}>{server.state}</StatusBadge><span><Box size={13} />{server.ecosystem}</span>{packLabel && tab !== 'content' && <span title={packLabel}><Archive size={13} /><span className={styles.packLabel}>{packLabel}</span></span>}<span><Code2 size={13} />Minecraft {server.minecraftVersion}{server.loaderVersion ? ` · ${server.loaderVersion}` : ''}</span>{(tab !== 'overview' && tab !== 'players' && server.playersOnline != null) && <span><Users size={13} />{`${server.playersOnline}${server.playersMaximum == null ? '' : ` / ${server.playersMaximum}`} online`}</span>}{isRunning && tab !== 'overview' && tab !== 'settings' && <span><Wifi size={13} />{connectionChoice(server).badge}</span>}</div></div></div>
+        <div className={styles.identity}><div className={styles.serverIcon}>{server.iconUrl ? <img src={server.iconUrl} alt="" aria-hidden="true" /> : <ServerIcon size={22} />}</div><div><h1 title={server.name}>{server.name}</h1><div className={styles.meta}><StatusBadge tone={tone(server)}>{server.state}</StatusBadge><span><Box size={13} />{server.ecosystem}</span>{packLabel && tab !== 'content' && <span title={packLabel}><Archive size={13} /><span className={styles.packLabel}>{packLabel}</span></span>}{server.gameKind === 'Minecraft' && <span><Code2 size={13} />Minecraft {server.minecraftVersion}{server.loaderVersion ? ` · ${server.loaderVersion}` : ''}</span>}{(tab !== 'overview' && tab !== 'players' && server.playersOnline != null) && <span><Users size={13} />{`${server.playersOnline}${server.playersMaximum == null ? '' : ` / ${server.playersMaximum}`} online`}</span>}{isRunning && tab !== 'overview' && tab !== 'settings' && <span><Wifi size={13} />{connectionChoice(server).badge}</span>}</div></div></div>
         <div className={styles.actions}><Button icon={<Share2 size={14} />} onClick={() => setShareOpen(true)}>Share</Button><Button disabled={lifecycle.pending} variant={lifecycle.destructive ? 'danger' : 'primary'} icon={lifecycle.destructive ? <Square size={12} /> : <Play size={13} />} onClick={runLifecycle}>{lifecycle.label}</Button><ActionMenu label={`More actions for ${server.name}`} trigger={<MoreHorizontal size={17} />} open={menuOpen} onOpenChange={next => next ? runMeasuredNavigation('server-actions-menu', () => setMenuOpen(true)) : setMenuOpen(false)} items={[
           ...(isRunning ? [{ label: 'Restart server', icon: <RotateCw size={15} />, onSelect: () => void command('servers.restart', { serverId: server.id }) }] : []),
           { label: 'Open server folder', icon: <FolderOpen size={15} />, onSelect: () => void command('servers.openFolder', { serverId: server.id }) },
@@ -152,7 +159,7 @@ export function ServerWorkspace({ serverId, onOpenHelp = () => undefined }: { se
           { label: 'Delete server…', icon: <Trash2 size={15} />, destructive: true, onSelect: openDelete }
         ]} /></div>
       </div></div>
-      <nav className={styles.tabs} aria-label={`${server.name} navigation`}>{tabs.filter(item => item.enabled).map(item => <button className={styles.tab} key={item.id} data-selected={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onClick={() => navigate(() => runMeasuredNavigation(`server-tab-${item.id}`, () => { setMenuOpen(false); setTab(item.id); }))}><item.icon size={14} />{item.label}</button>)}</nav>
+      <nav className={styles.tabs} aria-label={`${server.name} navigation`}>{tabs.filter(item => tabAvailable(server, item.id)).map(item => <button className={styles.tab} key={item.id} data-selected={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onClick={() => navigate(() => runMeasuredNavigation(`server-tab-${item.id}`, () => { setMenuOpen(false); setTab(item.id); }))}><item.icon size={14} />{item.label}</button>)}</nav>
     </section>
     <div className={styles.content}>
       <ServerStartupStatus server={server} onConsole={() => setTab('console')} />
@@ -162,7 +169,7 @@ export function ServerWorkspace({ serverId, onOpenHelp = () => undefined }: { se
         {detailsReady && tab === 'console' && <ConsolePage server={server} />}
         {detailsReady && tab === 'players' && <PlayersPage server={server} />}
         {detailsReady && tab === 'files' && <FilesPage server={server} />}
-        {detailsReady && tab === 'content' && <ContentPage server={server} />}
+        {detailsReady && tab === 'content' && <ContentPage server={server} onHelp={onOpenHelp} />}
         {detailsReady && tab === 'backups' && <BackupsPage server={server} />}
         {detailsReady && tab === 'versions' && <VersionsPage server={server} />}
         {detailsReady && tab === 'settings' && <ServerSettingsPage key={server.id} server={server} initialCategory={settingsCategory} />}
@@ -332,43 +339,45 @@ function Overview({ server, onTab, onSettings, onOpenHelp }: { server: ServerSum
   const snapshot = useAppStore(state => state.snapshot)!;
   const empty = server.cpuPercent == null || server.samples.length < 2;
   const performanceState = performanceCopy[server.state];
+  const crashed = server.state === 'Crashed';
+  const hasDiagnosis = crashed && !!server.crashAnalysis && empty;
   const connectivity = snapshot.connectivity?.serverId === server.id ? snapshot.connectivity : null;
   const memoryPercent = server.memoryBytes == null || !server.maximumMemoryBytes ? null : server.memoryBytes / server.maximumMemoryBytes * 100;
   return <>
     <ServerHealthPanel server={server} issues={snapshot.issues.filter(issue => issue.serverId === server.id)} onTab={onTab} onSettings={onSettings} onOpenHelp={onOpenHelp} />
     <div className={styles.overviewWorkbench} data-empty={empty}>
       <section className={styles.performanceSurface}>
-        <ServerScan key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onOpenHelp} status={performanceState.status} />
-        {empty ? <div className={styles.performanceIdle}>
+        <ServerScan key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onOpenHelp} status={hasDiagnosis ? undefined : performanceState.status} />
+        {!hasDiagnosis && (empty ? <div className={styles.performanceIdle}>
           <strong>No performance data</strong><span>{performanceState.detail}</span>
-        </div> : <div className={styles.performance}><div className={styles.performanceHead}><strong>{server.cpuPercent!.toFixed(1)}%</strong><span>CPU now · {bytes(server.memoryBytes)} memory</span></div><Sparkline values={server.samples.map(sample => sample.cpuPercent)} /><div className={styles.resourceBar}><span>Memory</span><i><b style={{ width: `${Math.min(100, memoryPercent ?? 0)}%` }} /></i><strong>{memoryPercent == null ? 'Unavailable' : `${memoryPercent.toFixed(0)}%`}</strong></div></div>}
+        </div> : <div className={styles.performance}><div className={styles.performanceHead}><strong>{server.cpuPercent!.toFixed(1)}%</strong><span>CPU now · {bytes(server.memoryBytes)} memory</span></div><Sparkline values={server.samples.map(sample => sample.cpuPercent)} /><div className={styles.resourceBar}><span>Memory</span><i><b style={{ width: `${Math.min(100, memoryPercent ?? 0)}%` }} /></i><strong>{memoryPercent == null ? 'Unavailable' : `${memoryPercent.toFixed(0)}%`}</strong></div></div>)}
       </section>
       <aside className={styles.statusRail}>
         <button className={styles.statusItem} onClick={() => onSettings('Connectivity')}>
           <span><Wifi size={15} />Connection</span>
-          <strong>{server.connection?.serverId === server.id ? ({ computer: 'This computer', home: 'Home network', internet: 'Internet' } as const)[server.connection.audience] : 'Not available'}</strong>
-          <span className="sr-only">See How to join for current access.</span>
+          <strong>{crashed ? 'Offline' : server.connection?.serverId === server.id ? ({ computer: 'This computer', home: 'Home network', internet: 'Internet' } as const)[server.connection.audience] : 'Not available'}</strong>
+          {!crashed && <span className="sr-only">See How to join for current access.</span>}
         </button>
-        <button className={styles.statusItem} onClick={() => onTab('players')}>
+        {server.capabilities.players && <button className={styles.statusItem} onClick={() => onTab('players')}>
           <span><Users size={15} />Players</span>
           <strong>{server.playersOnline == null ? 'Unknown' : `${server.playersOnline}${server.playersMaximum == null ? '' : ` of ${server.playersMaximum}`} online`}</strong>
           {server.playersOnline == null && <span className="sr-only">{server.state === 'Stopped' ? 'Live count unavailable while stopped.' : 'No current count reported.'}</span>}
-        </button>
-        <button className={styles.statusItem} onClick={() => onTab('backups')}>
+        </button>}
+        {server.capabilities.backups && <button className={styles.statusItem} onClick={() => onTab('backups')}>
           <span><ShieldCheck size={15} />Last backup</span>
           <strong>{server.lastBackupAt ? new Date(server.lastBackupAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', hour12: true }) : 'Backup not confirmed'}</strong>
-        </button>
-        <button className={styles.statusItem} onClick={() => onTab('versions')}>
+        </button>}
+        {server.capabilities.versions && <button className={styles.statusItem} onClick={() => onTab('versions')}>
           <span><History size={15} />Version</span>
-          <strong>{server.ecosystem} {server.minecraftVersion}{server.loaderVersion && ` · ${server.loaderVersion}`}</strong>
-        </button>
+          <strong>{server.gameKind === 'Minecraft' ? <>{server.ecosystem} {server.minecraftVersion}{server.loaderVersion && ` · ${server.loaderVersion}`}</> : server.gameKind}</strong>
+        </button>}
       </aside>
     </div>
-    <div className={styles.overviewLower}>
-      <section className={styles.panel}><PanelTitle title="How to join" /><div className={styles.connectionPanel}><ConnectionSummary server={server} connectivity={connectivity} compact onManage={() => onSettings('Connectivity')} /></div>
+    {(!crashed || server.capabilities.console) && <div className={styles.overviewLower}>
+      {!crashed && <section className={styles.panel}><PanelTitle title="How to join" /><div className={styles.connectionPanel}><ConnectionSummary server={server} connectivity={connectivity} compact onManage={() => onSettings('Connectivity')} /></div>
         <LocalCheck key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onOpenHelp} onNetwork={() => onSettings('Connectivity')} />
-      </section>
-      <section className={styles.panel}>
+      </section>}
+      {server.capabilities.console && <section className={styles.panel}>
         <PanelTitle title="Recent console" action={<Button variant="subtle" onClick={() => onTab('console')}>Open console</Button>} />
         <details className={styles.logPreview}>
           <summary>Show latest messages</summary>
@@ -376,8 +385,8 @@ function Overview({ server, onTab, onSettings, onOpenHelp }: { server: ServerSum
             <div key={line.sequence}><span>{new Date(line.timestamp).toLocaleTimeString()} </span>{line.text}</div>
           ) : <p>No console output is available.</p>}</div>
         </details>
-      </section>
-    </div>
+      </section>}
+    </div>}
   </>;
 }
 
@@ -405,7 +414,7 @@ function ServerHealthPanel({ server, issues, onTab, onSettings, onOpenHelp }: {
             {report && <CrashAnalysisPanel server={server} onConsole={() => onTab('console')} />}
             <Button variant={report ? 'subtle' : 'primary'} onClick={() => onOpenHelp(issue.articleId)}>Troubleshoot</Button>
             {!report && issue.primaryAction === 'openConnectivity' && <Button onClick={() => onSettings('Connectivity')}>Open networking</Button>}
-            {!report && issue.primaryAction === 'openConsole' && <Button onClick={() => onTab('console')}>Open console</Button>}
+            {!report && server.capabilities.console && issue.primaryAction === 'openConsole' && <Button onClick={() => onTab('console')}>Open console</Button>}
           </div>
           {issue.evidenceSummary && issue.evidenceSummary !== issue.summary && <details>
             <summary>Technical details</summary><small>Evidence: {issue.evidenceSummary}</small>
@@ -439,7 +448,7 @@ function CrashAnalysisPanel({ server, onConsole }: { server: ServerSummary; onCo
   return <>
     <Button variant={report.memoryOffer || report.code === 'port.conflict' ? 'subtle' : 'primary'} onClick={() => setOpen(true)}>View analysis</Button>
     <Dialog open={open} wide title="Crash analysis" onClose={() => setOpen(false)} footer={<>
-      <Button onClick={() => { setOpen(false); onConsole(); }}>Open console</Button>
+      {server.capabilities.console && <Button onClick={() => { setOpen(false); onConsole(); }}>Open console</Button>}
       <Button disabled={busy.has('diagnostics.bundle')} onClick={() => void command('diagnostics.bundle', { serverId: server.id }).catch(() => undefined)}>Create support bundle</Button>
       <Button variant="primary" disabled={!canRetry || busy.has('servers.start')} onClick={() => { setOpen(false); void command('servers.start', { serverId: server.id }); }}>Retry start</Button>
     </>}>
@@ -737,14 +746,20 @@ function FilesPage({ server }: { server: ServerSummary }) {
   </div>;
 }
 
-function ContentPage({ server }: { server: ServerSummary }) {
+function ContentPage({ server, onHelp }: { server: ServerSummary; onHelp: (articleId: string) => void }) {
+  const command = useAppStore(state => state.command);
   const kind = server.capabilities.content;
-  if (kind === 'unsupported') return <section className={styles.panel}><div className={styles.unsupported}><CloudOff size={28} color="var(--cp-text-muted)" /><h2>Content management unavailable</h2><p>ChunkPilot has not confirmed a supported content model for this server. No catalog or installation state is being invented.</p></div></section>;
+  if (kind === 'unsupported') return null;
   if (kind === 'plugins') return <AddonsPage key={`plugins-${server.id}`} server={server} kind="plugins" />;
   if (kind === 'mods') return <AddonsPage key={`mods-${server.id}`} server={server} kind="mods" />;
   if (kind === 'modpack') return <ModpackPage server={server} />;
-  const label = contentLabel(server);
-  return <section className={styles.panel}><PanelTitle title={label} meta="Installed content" /><div className={styles.unsupported}><Box size={28} color="var(--cp-accent)" /><h2>No installed {label.toLowerCase()} reported</h2><p>This destination adapts to the server capability. Remote discovery is not shown because this build has no authoritative provider catalog connected to the WebUI.</p></div></section>;
+  return <section className={styles.panel}>
+    <PanelTitle title="World datapacks" action={<Button icon={<FolderOpen size={14} />} onClick={() => void command('servers.openFolder', { serverId: server.id })}>Open server folder</Button>} />
+    <div className={styles.datapacks}>
+      <p>Open the active world’s <code>datapacks</code> folder to see its packs. Back up the world before changing them.</p>
+      <Button variant="subtle" onClick={() => onHelp('world-datapack')}>Troubleshoot datapacks</Button>
+    </div>
+  </section>;
 }
 
 function ModpackPage({ server }: { server: ServerSummary }) {

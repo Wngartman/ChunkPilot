@@ -29,9 +29,10 @@
   {
     "id": "java-heap-out-of-memory",
     "category": "Java",
-    "title": "The Java heap filled up",
+    "title": "The server ran out of memory",
     "aliases": [
       "ram",
+      "java heap",
       "memory leak",
       "memory allocation",
       "out of memory",
@@ -43,13 +44,13 @@
       "OutOfMemoryError:Java heap space",
       "OutOfMemoryError:GC overhead limit exceeded"
     ],
-    "summary": "The server exhausted Java’s heap or spent nearly all its time collecting garbage. A spike or a leak can cause either symptom.",
+    "summary": "Java couldn’t free enough memory within the server’s RAM limit. A sudden spike or a memory leak can cause this.",
     "steps": [
       "Check what was loading when the error appeared.",
       "If Overview offers a RAM change, review the estimate. Otherwise close other workloads and check Resources.",
       "Repeat the same activity once while watching memory. If usage keeps growing, profile a test copy."
     ],
-    "warning": "A bigger heap can postpone a leak. Leave memory for Windows and other servers.",
+    "warning": "More RAM can delay a crash if memory keeps leaking. Leave room for Windows and other servers.",
     "destination": "resources",
     "source": "heap",
     "code": "java.memory",

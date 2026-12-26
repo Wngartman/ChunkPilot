@@ -24,6 +24,10 @@ describe('native server health issues', () => {
       ? { serverId: server.id, maximumRamMb: 7680 } : { accepted: true });
     useAppStore.setState({ snapshot, bridge: { ...bridge, request: request as BridgeAdapter['request'] } });
     render(<NavigationGuardProvider><ServerWorkspace serverId={server.id} /></NavigationGuardProvider>);
+    expect(screen.getByText('The server ran out of memory')).toBeTruthy();
+    expect(screen.queryByText('No performance data')).toBeNull();
+    expect(screen.queryByText('How to join')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Run diagnostics' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'View analysis' }));
     const advanced = screen.getByText('Technical details and log excerpts');
     expect(advanced.closest('details')?.open).toBe(false);

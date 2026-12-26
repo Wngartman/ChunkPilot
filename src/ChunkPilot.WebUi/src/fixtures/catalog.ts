@@ -1,3 +1,4 @@
+import javaHelp from '../../../ChunkPilot.Core/Support/java.json';
 import type { BridgeAdapter } from '../bridge/client';
 import type { BridgeEvent, BridgeMethod, ConnectivitySnapshot, ModpackProject, ModpackProvider, NativeConnectionSummary, ServerSummary, WebUiSnapshot } from '../bridge/types';
 
@@ -267,6 +268,7 @@ function snapshot(servers: ServerSummary[]): WebUiSnapshot {
 }
 
 const stopped = server({ id: '4ac49bc1-b30e-4caa-99ca-52968f40b214', name: 'Maple Ridge', state: 'Stopped', playersOnline: null, playersMaximum: null, uptimeSeconds: null, cpuPercent: null, memoryBytes: null, samples: [], publicReachability: 'unavailable' });
+const heapGuide = javaHelp.find(entry => entry.code === 'java.memory')!;
 const attention = server({ id: '76267eec-dcab-42a5-b456-f6f268dd08f3', name: 'Redstone Lab', state: 'Crashed', ecosystem: 'Paper', minecraftVersion: '1.21.8', playersOnline: null, playersMaximum: null, uptimeSeconds: null, cpuPercent: null, memoryBytes: null, samples: [], lastBackupAt: null, lastError: 'Startup stopped because port 25565 is already in use.', crashAnalysis: {
   reportId: 'd2ddaf32-a467-4fd3-b118-6f1acde63af4', analyzedAt: now, exitCode: 1, code: 'port.conflict',
   title: 'Port 25565 is already in use', summary: 'Another process is already listening on the port this server needs.',
@@ -364,10 +366,10 @@ export const fixtures: Record<string, WebUiSnapshot> = {
   terraria: snapshot([terraria]),
   attention: snapshot([attention]),
   'heap-crash': snapshot([{ ...attention, managed: true, lastError: 'Java heap space', crashAnalysis: {
-    ...attention.crashAnalysis!, title: 'The Java heap filled up', summary: 'The server exhausted its Java heap while loading the pack.',
+    ...attention.crashAnalysis!, title: heapGuide.title, summary: heapGuide.summary,
     code: 'java.memory', evidence: [{ source: 'Console', excerpt: 'java.lang.OutOfMemoryError: Java heap space' }],
     memoryOffer: { reportId: attention.crashAnalysis!.reportId, currentMb: 6144, proposedMb: 7680, availableMb: 14336 },
-    recommendedSteps: ['Check what was loading when memory ran out.', 'Review available RAM before changing the limit.']
+    recommendedSteps: heapGuide.steps
   } }]),
   starting: snapshot([server({ state: 'Starting', playersOnline: null, playersMaximum: null, uptimeSeconds: null, cpuPercent: null, memoryBytes: null, samples: [],
     startupProgress: { serverId: '8bb67c1f-6eb4-45a7-bb41-c97da6be0f42', attemptId: 'fixture-startup-attempt', stage: 'PreparingWorld', title: 'Preparing the world',

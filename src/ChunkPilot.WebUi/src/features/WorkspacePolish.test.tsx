@@ -79,6 +79,31 @@ it('keeps console text and version evidence out of the overview until requested'
   expect(advanced.closest('details')?.open).toBe(true);
 });
 
+it('falls back to Overview and omits shortcuts to unavailable tools', () => {
+  window.history.replaceState({}, '', '/?tab=players');
+  const snapshot = structuredClone(fixtures.terraria);
+  Object.assign(snapshot.servers[0].capabilities, { console: false, backups: false, versions: false });
+  useAppStore.setState({ snapshot, bridge: new FixtureBridge('terraria') });
+  render(<NavigationGuardProvider><ServerWorkspace serverId={snapshot.servers[0].id} /></NavigationGuardProvider>);
+  expect(screen.getByRole('button', { name: 'Overview' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.queryByRole('button', { name: /^(Players|Content|Backups?|Last backup|Versions?|Open console|Console)\b/i })).toBeNull();
+  expect(screen.queryByText('Minecraft Not applicable')).toBeNull();
+});
+
+it('links the vanilla datapack page to its server folder and troubleshooting guide', () => {
+  window.history.replaceState({}, '', '/?tab=content');
+  const snapshot = structuredClone(fixtures.running);
+  const openHelp = vi.fn();
+  const bridge = new FixtureBridge('running');
+  const request = vi.spyOn(bridge, 'request');
+  useAppStore.setState({ snapshot, bridge });
+  render(<NavigationGuardProvider><ServerWorkspace serverId={snapshot.servers[0].id} onOpenHelp={openHelp} /></NavigationGuardProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Open server folder' }));
+  expect(request).toHaveBeenCalledWith('servers.openFolder', { serverId: snapshot.servers[0].id }, undefined);
+  fireEvent.click(screen.getByRole('button', { name: 'Troubleshoot datapacks' }));
+  expect(openHelp).toHaveBeenCalledWith('world-datapack');
+});
+
 it.each([false, true])('uses the saved file revision on the next edit and detects a concurrent change (%s)', async conflict => {
   window.history.replaceState({}, '', '/?tab=files');
   const snapshot = structuredClone(fixtures.running);

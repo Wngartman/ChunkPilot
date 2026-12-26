@@ -54,6 +54,7 @@
 .resourceBar b { display: block; height: 100%; background: var(--cp-accent); }
 .resourceBar strong { color: var(--cp-text-secondary); font-size: 11px; text-align: right; }
 .statusRail { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--cp-border); border-left: 1px solid var(--cp-border); }
+.statusRail > :nth-child(3):last-child, .statusRail > :only-child { grid-column: 1 / -1; }
 .statusItem { min-width: 0; padding: 16px; text-align: left; border: none; background: var(--cp-surface); overflow-wrap: anywhere; }
 .statusItem > span:first-child { display: flex; align-items: center; gap: 7px; color: var(--cp-text-secondary); font-size: 12px; }
 .statusItem > span:first-child svg { color: var(--cp-accent-strong); flex: none; }
@@ -65,11 +66,15 @@
 .analysisDetails > summary { margin-bottom: 12px; }
 .analysisDetails h3 { margin-bottom: 0; }
 .analysisDetails header { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
-[data-empty="true"] > .statusRail { grid-template-columns: repeat(4, minmax(0, 1fr)); border-left: none; border-top: 1px solid var(--cp-border); }
+[data-empty="true"] > .statusRail { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-left: none; border-top: 1px solid var(--cp-border); }
+@container workspace (min-width: 791px) {
+  [data-empty="true"] > .statusRail > :nth-child(3):last-child, [data-empty="true"] > .statusRail > :only-child { grid-column: auto; }
+}
+.overviewLower > :only-child { grid-column: 1 / -1; }
 .overviewLower { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
 @container workspace (max-width: 790px) {
   .overviewWorkbench, .overviewLower { grid-template-columns: minmax(0, 1fr); }
-  .statusRail, [data-empty="true"] > .statusRail { grid-template-columns: repeat(2, minmax(0, 1fr)); border-left: none; border-top: 1px solid var(--cp-border); }
+  .statusRail, [data-empty="true"] > .statusRail { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); border-left: none; border-top: 1px solid var(--cp-border); }
   .statusItem { padding: 12px; }
 }
 .consolePreview { min-height: 112px; padding: 13px 15px; background: var(--cp-console); color: var(--cp-console-text); font: 12px/1.7 "Cascadia Mono", Consolas, monospace; user-select: text; }
@@ -183,9 +188,8 @@
 .fileEditor textarea { width: 100%; min-height: 0; resize: none; border: 0; outline: 0; padding: 14px; background: var(--cp-console); color: var(--cp-console-text); font: 12px/1.55 "Cascadia Mono", Consolas, monospace; tab-size: 2; }
 .fileEditor textarea:focus { box-shadow: inset 0 0 0 2px var(--cp-focus-ring); }
 .fileEditor footer { min-height: 49px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 9px 7px 14px; border-top: 1px solid var(--cp-border); color: var(--cp-text-muted); font-size: 11px; }
-.unsupported { padding: 34px; text-align: center; }
-.unsupported h2 { margin: 10px 0 6px; font-size: 17px; }
-.unsupported p { max-width: 500px; margin: 0 auto; color: var(--cp-text-secondary); font-size: 12px; line-height: 1.55; }
+.datapacks { padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.datapacks p { flex: 1 1 380px; margin: 0; color: var(--cp-text-secondary); font-size: 13px; line-height: 1.55; }
 .contextNote { padding: 9px 14px; border-bottom: 1px solid var(--cp-border); color: var(--cp-text-muted); font-size: 11px; }
 .updateSummary { display: grid; gap: 12px; padding: 14px; border-bottom: 1px solid var(--cp-border); background: var(--cp-surface-raised); }
 .updateSummary > div:first-child { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }

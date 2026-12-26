@@ -211,6 +211,8 @@ internal static class WebUiFixtureLauncher
                 ("resources", "running", "servers", "settings", null, null, false, 1280, 820),
                 ("overview-running", "running", "servers", "overview", null, null, false, 1280, 820),
                 ("overview-log", "running", "servers", "overview", null, null, false, 1280, 820),
+                ("datapacks", "running", "servers", "content", null, null, false, 1280, 820),
+                ("restricted-overview", "terraria", "servers", "players", null, null, false, 1100, 740),
                 ("overview-stopped", "stopped", "servers", "overview", null, null, false, 1280, 820),
                 ("health-attention", "attention", "servers", "overview", null, null, false, 1280, 820),
                 ("server-menu", "running", "servers", "overview", null, "menu", false, 1280, 820),
@@ -277,7 +279,7 @@ internal static class WebUiFixtureLauncher
                 "automation" or "activity" or "global-settings" or "help" or "overview-running" or "heap-crash" or
                 "console-wrapped" or "players" or "files" or "files-editor" or "ram-review" or "backups" or "versions" or "server-appearance" or
                 "settings-privacy" or "settings-build-details" or "general" or "resources" or "connectivity-owned" or
-                "plugins-installed" or "modpack-installed" or "mods-installed" or "mods-browse" or
+                "plugins-installed" or "modpack-installed" or "mods-installed" or "mods-browse" or "datapacks" or
                 "create-game" or "create-modpack-curseforge-many" or "create-review" or "advanced-version" or "share")
                 .Select(item => (item.Name + "-compact", item.Fixture, item.Page, item.Tab, item.Stage, item.Mode,
                     item.Dirty, 430d, 932d));
