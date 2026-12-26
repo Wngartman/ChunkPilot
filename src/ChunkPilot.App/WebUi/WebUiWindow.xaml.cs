@@ -690,7 +690,7 @@ public partial class WebUiWindow : Window
                         serverId = target,
                         checks = findings.Count,
                         findings = findings.Where(item => item.Severity is not FindingSeverity.Pass)
-                            .DistinctBy(item => item.Code).Take(12).Select(item => new
+                            .DistinctBy(item => (item.Code, item.Title)).Take(12).Select(item => new
                             {
                                 title = new string(SecretRedactor.Redact(item.Title).Take(180).ToArray()),
                                 detail = item.LikelyCause,
@@ -698,7 +698,9 @@ public partial class WebUiWindow : Window
                                 {
                                     "server.path" or "launch.working" => "server-folder",
                                     "launch.executable" => "server-executable",
-                                    "jar.duplicate" => "mod-duplicate",
+                                    "jar.duplicate" => current.Definition.Ecosystem is ServerEcosystem.Paper or
+                                        ServerEcosystem.Spigot or ServerEcosystem.Purpur or ServerEcosystem.Bukkit or ServerEcosystem.Hybrid
+                                        ? "plugin-duplicate" : "mod-duplicate",
                                     "disk.free" or "disk.unavailable" => "disk-full-or-write-failed",
                                     _ => TroubleshootingService.GuideFor(item.Code)
                                 }

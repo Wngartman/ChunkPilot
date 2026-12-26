@@ -42,6 +42,24 @@ public sealed partial class JarInventoryService
     public IReadOnlyList<ModPluginEntry> Inventory(ServerDefinition server) =>
         WithContentLock(server, () => InventoryCore(server));
 
+    // Diagnostics need only enabled IDs. Do not hash whole modpacks or hydrate provider
+    // provenance here. All inventory, mutation and install paths retain full file identities.
+    public IReadOnlyList<string> DuplicateEnabledIds(ServerDefinition server, CancellationToken cancellationToken = default) =>
+        WithContentLock(server, () =>
+        {
+            var folder = ResolveServerPath(server, IsPluginEcosystem(server.Ecosystem) ? "plugins" : "mods");
+            if (!ValidateDirectoryChain(server.RootPath, folder, allowMissing: true)) return Array.Empty<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in EnumerateSafeJarFiles(server.RootPath, folder).Take(5_000))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var id = ReadMetadata(server, path, enabled: true, includeHash: false).Id;
+                if (!string.IsNullOrWhiteSpace(id) && !seen.Add(id)) duplicates.Add(id);
+            }
+            return duplicates.Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        });
+
     private IReadOnlyList<ModPluginEntry> InventoryCore(ServerDefinition server)
     {
         var folderName = IsPluginEcosystem(server.Ecosystem) ? "plugins" : "mods";
@@ -59,7 +77,7 @@ public sealed partial class JarInventoryService
             .Concat(disabled.Select(path => ReadMetadata(server, path, enabled: false)))
             .Take(5_000)
             .ToList();
-        var duplicates = entries.Where(entry => !string.IsNullOrWhiteSpace(entry.Id))
+        var duplicates = entries.Where(entry => entry.Enabled && !string.IsNullOrWhiteSpace(entry.Id))
             .GroupBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1)
             .SelectMany(group => group.Select(entry => entry.RelativePath))
@@ -465,7 +483,7 @@ public sealed partial class JarInventoryService
         value.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]) < 0 &&
         value is not "." and not "..";
 
-    private static ModPluginEntry ReadMetadata(ServerDefinition server, string path, bool enabled)
+    private static ModPluginEntry ReadMetadata(ServerDefinition server, string path, bool enabled, bool includeHash = true)
     {
         var name = Path.GetFileNameWithoutExtension(path);
         var version = "Unknown";
@@ -485,7 +503,15 @@ public sealed partial class JarInventoryService
             if (archive.Entries.Count > MaximumArchiveEntries)
                 throw new InvalidDataException("The Java archive contains too many entries to inspect safely.");
 
-            if (FindMetadata(archive, "fabric.mod.json") is { } fabric)
+            // A merged JAR can publish a different descriptor for each loader. Prefer
+            // the server's native one before trying descriptors for other ecosystems.
+            var native = server.Ecosystem switch
+            {
+                ServerEcosystem.NeoForge => FindMetadata(archive, "META-INF/neoforge.mods.toml"),
+                ServerEcosystem.Forge => FindMetadata(archive, "META-INF/mods.toml"),
+                _ => null
+            };
+            if (native is null && FindMetadata(archive, "fabric.mod.json") is { } fabric)
             {
                 using var document = JsonDocument.Parse(ReadMetadataBytes(fabric), new JsonDocumentOptions
                 {
@@ -512,7 +538,7 @@ public sealed partial class JarInventoryService
                 AddJsonDependencies(document.RootElement, "conflicts", ContentDependencyKind.Incompatible, dependencies, dependencyDetails);
                 AddJsonDependencies(document.RootElement, "breaks", ContentDependencyKind.Incompatible, dependencies, dependencyDetails);
             }
-            else if (FindMetadata(archive, "quilt.mod.json") is { } quilt)
+            else if (native is null && FindMetadata(archive, "quilt.mod.json") is { } quilt)
             {
                 using var document = JsonDocument.Parse(ReadMetadataBytes(quilt), new JsonDocumentOptions { MaxDepth = 32 });
                 var quiltLoader = document.RootElement.GetProperty("quilt_loader");
@@ -522,7 +548,7 @@ public sealed partial class JarInventoryService
                 version = quiltLoader.GetProperty("version").GetString() ?? version;
                 loader = "Quilt";
             }
-            else if ((FindMetadata(archive, "paper-plugin.yml") ?? FindMetadata(archive, "plugin.yml")) is { } plugin)
+            else if (native is null && (FindMetadata(archive, "paper-plugin.yml") ?? FindMetadata(archive, "plugin.yml")) is { } plugin)
             {
                 var yaml = ReadMetadataText(plugin);
                 name = YamlValue(yaml, "name") ?? name;
@@ -533,18 +559,22 @@ public sealed partial class JarInventoryService
                 AddYamlDependencies(yaml, "softdepend", ContentDependencyKind.Optional, dependencies, dependencyDetails);
                 AddYamlDependencies(yaml, "loadbefore", ContentDependencyKind.LoadBefore, dependencies, dependencyDetails);
             }
-            else if ((FindMetadata(archive, "META-INF/neoforge.mods.toml") ?? FindMetadata(archive, "META-INF/mods.toml")) is { } modsToml)
+            else if ((native ?? FindMetadata(archive, "META-INF/neoforge.mods.toml") ?? FindMetadata(archive, "META-INF/mods.toml")) is { } modsToml)
             {
                 var toml = ReadMetadataText(modsToml);
-                id = TomlValueRegex("modId").Match(toml).Groups["value"].Value;
-                version = TomlValueRegex("version").Match(toml).Groups["value"].Value;
-                name = TomlValueRegex("displayName").Match(toml).Groups["value"].Value is { Length: > 0 } display ? display : name;
+                // Dependency tables can precede [[mods]] and also contain modId.
+                var owner = FirstModSection(toml);
+                id = TomlValueRegex("modId").Match(owner).Groups["value"].Value;
+                version = TomlValueRegex("version").Match(owner).Groups["value"].Value;
+                name = TomlValueRegex("displayName").Match(owner).Groups["value"].Value is { Length: > 0 } display ? display : name;
                 loader = modsToml.FullName.Contains("neoforge", StringComparison.OrdinalIgnoreCase) ? "NeoForge" : "Forge";
                 AddNeoForgeDependencies(toml, id, dependencies, dependencyDetails);
             }
         }
-        catch (Exception exception) when (exception is InvalidDataException or IOException or JsonException or KeyNotFoundException)
+        catch (Exception exception) when (exception is InvalidDataException or IOException or JsonException or
+            KeyNotFoundException or InvalidOperationException)
         {
+            id = "";
             loader = "Unreadable metadata";
         }
 
@@ -570,7 +600,7 @@ public sealed partial class JarInventoryService
             Compatibility = compatibility.State,
             CompatibilityReason = compatibility.Reason,
             ClientRequirement = clientRequirement,
-            Sha256 = Sha256(path)
+            Sha256 = includeHash ? Sha256(path) : ""
         };
     }
 
@@ -602,6 +632,23 @@ public sealed partial class JarInventoryService
         }
     }
 
+    private static string FirstModSection(string toml)
+    {
+        var header = Regex.Match(toml, @"(?im)^[ \t]*\[\[[ \t]*mods[ \t]*\]\][ \t]*(?:#[^\n]*)?\r?$",
+            RegexOptions.CultureInvariant);
+        if (!header.Success) return "";
+        var start = header.Index + header.Length;
+        return toml[start..NextTomlTable(toml, start)];
+    }
+
+    private static readonly Regex TableStart = new(@"(?m)^[ \t]*\[", RegexOptions.CultureInvariant);
+
+    private static int NextTomlTable(string toml, int start)
+    {
+        var next = TableStart.Match(toml, start);
+        return next.Success ? next.Index : toml.Length;
+    }
+
     private static void AddNeoForgeDependencies(
         string toml,
         string ownerId,
@@ -616,8 +663,7 @@ public sealed partial class JarInventoryService
         for (var index = 0; index < matches.Count && details.Count < MaximumDependencies; index++)
         {
             var start = matches[index].Index + matches[index].Length;
-            var end = index + 1 < matches.Count ? matches[index + 1].Index : toml.Length;
-            var block = toml[start..end];
+            var block = toml[start..NextTomlTable(toml, start)];
             var dependencyId = TomlValueRegex("modId").Match(block).Groups["value"].Value;
             if (string.IsNullOrWhiteSpace(dependencyId) ||
                 dependencyId.Equals("minecraft", StringComparison.OrdinalIgnoreCase) ||
@@ -719,7 +765,7 @@ public sealed partial class JarInventoryService
     }
 
     private static ZipArchiveEntry? FindMetadata(ZipArchive archive, string name) =>
-        archive.Entries.FirstOrDefault(entry => entry.FullName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        archive.GetEntry(name) ?? archive.Entries.FirstOrDefault(entry => entry.FullName.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     private static byte[] ReadMetadataBytes(ZipArchiveEntry entry)
     {

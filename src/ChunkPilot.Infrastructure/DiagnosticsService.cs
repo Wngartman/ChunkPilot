@@ -51,11 +51,10 @@ public sealed class DiagnosticsService
             results.Add(Finding(match.Code, FindingSeverity.Warning, match.Title,
                 match.Evidence, match.Summary, "", match.Confidence) with { SuggestedAction = match.Steps[0] });
 
-        var inventory = jars.Inventory(server);
-        foreach (var duplicate in inventory.Where(entry => entry.DuplicateId).GroupBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase))
-            results.Add(Finding("jar.duplicate", FindingSeverity.Warning, $"Duplicate mod/plugin ID: {duplicate.Key}",
-                string.Join(", ", duplicate.Select(item => item.FileName)),
-                "Multiple enabled jars claim the same ID and may prevent startup.", server.RootPath, 90));
+        foreach (var id in jars.DuplicateEnabledIds(server, cancellationToken))
+            results.Add(Finding("jar.duplicate", FindingSeverity.Warning, $"Multiple installed files declare ID: {id}",
+                id, "Check versions against the pack manifest. A shared ID alone does not prove a crash.",
+                server.RootPath, 90));
 
         if (server.Executable.EndsWith("cmd.exe", StringComparison.OrdinalIgnoreCase) &&
             server.Arguments.Contains(" start ", StringComparison.OrdinalIgnoreCase))

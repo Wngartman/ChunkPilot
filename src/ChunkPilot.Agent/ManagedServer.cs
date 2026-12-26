@@ -22,7 +22,6 @@ public sealed partial class ManagedServer : IAsyncDisposable
     private readonly MinecraftStatusClient statusClient;
     private readonly ChunkPilotStore store;
     private readonly AppDataPaths paths;
-    private readonly JarInventoryService? jarInventory;
     private readonly CertificationUpdateFaultInjector? certificationUpdateFaults;
     private readonly ILogger<ManagedServer> logger;
     private readonly List<StatisticsSample> samples = [];
@@ -88,7 +87,6 @@ public sealed partial class ManagedServer : IAsyncDisposable
         AppDataPaths paths,
         ILogger<ManagedServer> logger,
         int consoleCapacity = 5_000,
-        JarInventoryService? jarInventory = null,
         AutostartMode autostartMode = AutostartMode.Never,
         CertificationUpdateFaultInjector? certificationUpdateFaults = null)
     {
@@ -98,7 +96,6 @@ public sealed partial class ManagedServer : IAsyncDisposable
         this.store = store;
         this.paths = paths;
         this.logger = logger;
-        this.jarInventory = jarInventory;
         this.certificationUpdateFaults = certificationUpdateFaults;
         this.autostartMode = autostartMode is AutostartMode.AgentStart or AutostartMode.WindowsLoginWithDelay
             ? autostartMode
@@ -2377,25 +2374,6 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 await AddKnownEvidenceAsync(evidence, "Crash report", crashReport, cancellationToken).ConfigureAwait(false);
             if (FindNewestEvidenceFile("logs", "*.log", "latest.log", "debug.log") is { } loaderLog)
                 await AddKnownEvidenceAsync(evidence, "Loader log", loaderLog, cancellationToken).ConfigureAwait(false);
-
-            if (jarInventory is not null)
-            {
-                try
-                {
-                    var inventoryText = string.Join(Environment.NewLine, jarInventory.Inventory(Definition)
-                        .Take(200)
-                        .Select(item =>
-                            $"{item.Id} {item.Version}; {(item.Enabled ? "enabled" : "disabled")}; " +
-                            $"{item.Compatibility}: {item.CompatibilityReason}"));
-                    if (!string.IsNullOrWhiteSpace(inventoryText))
-                        evidence.Add(new CrashEvidenceInput("Add-on inventory", inventoryText));
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
-                {
-                    if (logger.IsEnabled(LogLevel.Debug))
-                        logger.LogDebug(exception, "Crash analysis could not inspect the add-on inventory for {Server}", Definition.Name);
-                }
-            }
 
             var java = await store.GetJavaAssignmentAsync(Definition.Id, cancellationToken).ConfigureAwait(false);
             string operationName;
