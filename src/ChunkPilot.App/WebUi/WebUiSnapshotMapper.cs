@@ -17,11 +17,15 @@ internal sealed class WebUiSnapshotMapper
 
     internal void InvalidateServerIcon(Guid serverId) => iconCache.Remove(serverId);
 
-    public JsonNode Capture(MainViewModel viewModel)
+    public JsonNode Capture(MainViewModel viewModel) => JsonObject.Create(CaptureElement(viewModel))!;
+
+    public JsonElement CaptureElement(MainViewModel viewModel)
     {
         var selected = viewModel.SelectedServer;
         var selectedId = selected?.Definition.Id;
         var detailsReady = selectedId is not null && viewModel.WebUiDetailsServerId == selectedId;
+        var console = selectedId is null ? [] : viewModel.ConsoleLines.TakeLast(MaximumConsoleLines).ToArray();
+        var pluginLog = new PluginLogEvidence(detailsReady && viewModel.Inventory.Count != 0 ? console : []);
         var host = viewModel.Dashboard.Host;
         var pendingValidation = viewModel.Versions.FirstOrDefault(version =>
             version.ServerId == selectedId && version.IsActive &&
@@ -64,7 +68,8 @@ internal sealed class WebUiSnapshotMapper
                 defaultUi = BuildIdentity.Current.DefaultUi,
                 curseForgeApplicationService = CurseForgeServiceConfiguration.Endpoint is not null
             },
-            selectedServerId = selectedId,
+            // A missing selection must be explicit even when optional null properties are omitted.
+            selectedServerId = JsonSerializer.SerializeToElement(selectedId),
             workspace = selectedId is null ? null : new
             {
                 serverId = selectedId,
@@ -90,13 +95,7 @@ internal sealed class WebUiSnapshotMapper
             connectivity = detailsReady ? MapConnectivity(viewModel, selectedId) : null,
             playerAccess = detailsReady ? MapPlayerAccess(viewModel, selectedId) : null,
             issues = detailsReady ? MapHealthIssues(viewModel, selected) : [],
-            console = viewModel.ConsoleLines.TakeLast(MaximumConsoleLines).Select(line => new
-            {
-                sequence = line.Sequence,
-                timestamp = line.Timestamp,
-                stream = line.Stream,
-                text = line.Text
-            }).ToArray(),
+            console,
             players = viewModel.PlayerRows.Where(_ => detailsReady).Select(player => new
             {
                 name = player.Name,
@@ -116,7 +115,7 @@ internal sealed class WebUiSnapshotMapper
             }).ToArray(),
             plugins = viewModel.Inventory.Where(_ => detailsReady).Select(item =>
             {
-                var load = PluginLoadEvidence(item, selected?.State, viewModel.ConsoleLines);
+                var load = pluginLog.For(item, selected?.State);
                 return new
                 {
                     name = item.Name,
@@ -248,7 +247,7 @@ internal sealed class WebUiSnapshotMapper
             }
         };
 
-        return JsonSerializer.SerializeToNode(snapshot, WebUiProtocol.Json)!;
+        return JsonSerializer.SerializeToElement(snapshot, WebUiProtocol.Json);
     }
 
     internal static WebUiMigrationReview? MapMigrationReview(
@@ -310,33 +309,6 @@ internal sealed class WebUiSnapshotMapper
         })
         .Where(path => path.Length > 0)
         .ToArray();
-
-    internal static (string State, string Detail) PluginLoadEvidence(
-        ModPluginEntry plugin,
-        ServerState? state,
-        IEnumerable<ConsoleLine> console)
-    {
-        if (!plugin.Enabled)
-            return ("Disabled", "The JAR is in ChunkPilot's disabled plugin storage and cannot load.");
-        var relevant = console.TakeLast(MaximumConsoleLines)
-            .Select(line => line.Text)
-            .Where(text => text.Contains(plugin.Name, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        if (relevant.Any(text => text.Contains("Error occurred while enabling", StringComparison.OrdinalIgnoreCase) ||
-                                 text.Contains("Could not load", StringComparison.OrdinalIgnoreCase) ||
-                                 text.Contains("Failed to load", StringComparison.OrdinalIgnoreCase) ||
-                                 text.Contains("InvalidPluginException", StringComparison.OrdinalIgnoreCase)))
-            return ("Failed", "The current server log contains an explicit load or enable failure for this plugin.");
-        if (relevant.Any(text => text.Contains($"Enabling {plugin.Name} v", StringComparison.OrdinalIgnoreCase) ||
-                                 text.Contains($"[{plugin.Name}] Loading", StringComparison.OrdinalIgnoreCase) ||
-                                 text.Contains($"[{plugin.Name}] Enabled", StringComparison.OrdinalIgnoreCase)))
-            return ("Loaded", "The current server log contains an explicit load or enable line for this plugin.");
-        if (state is ServerState.Starting or ServerState.Stopping)
-            return ("Pending", "ChunkPilot is waiting for the current lifecycle operation to finish before evaluating load evidence.");
-        return state == ServerState.Running
-            ? ("Unknown", "The JAR is active, but the bounded current server log contains no explicit load or failure evidence.")
-            : ("Not running", "Start the server to collect plugin load evidence. The active JAR alone is not proof that it loaded.");
-    }
 
     private static string MapFileKind(FileSystemEntry file) =>
         !file.IsDirectory && file.SizeBytes > 160 * 1024

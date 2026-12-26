@@ -1525,10 +1525,11 @@ public sealed class AgentPipeServer
             case "ConnectionTest":
             {
                 var input = Deserialize<ConnectionTestRequest>(request);
-                var dashboard = await supervisor.DashboardAsync(cancellationToken).ConfigureAwait(false);
-                var snapshot = dashboard.Servers.First(server => server.Definition.Id == input.ServerId);
+                var managed = supervisor.Get(input.ServerId);
+                await managed.RefreshConnectionEvidenceAsync(cancellationToken).ConfigureAwait(false);
+                var snapshot = managed.Snapshot(consoleLines: 0);
                 return JsonSerializer.SerializeToElement(
-                    await connectionTests.TestAsync(snapshot, dashboard.Host.LanAddress, input.IncludeExternalProbe, cancellationToken)
+                    await connectionTests.TestAsync(snapshot, supervisor.SampleHost().LanAddress, input.IncludeExternalProbe, cancellationToken)
                         .ConfigureAwait(false),
                     ProtocolJson.Options);
             }
@@ -1540,7 +1541,7 @@ public sealed class AgentPipeServer
                     throw new InvalidOperationException("Wait for the current server transition before changing memory allocation.");
                 if (MemoryAllocationPolicy.ValidatePair(input.MinimumRamMb, input.MaximumRamMb) is { } memoryProblem)
                     throw new ArgumentException(memoryProblem);
-                var host = (await supervisor.DashboardAsync(cancellationToken).ConfigureAwait(false)).Host;
+                var host = supervisor.SampleHost();
                 var totalConfigured = supervisor.Definitions.Where(item => item.Id != input.ServerId).Sum(item => item.MaximumRamMb)
                                       + input.MaximumRamMb;
                 var warnings = RamRecommendationCalculator.Validate(

@@ -1,12 +1,13 @@
-using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
 namespace ChunkPilot.Core;
 
 public sealed partial class BoundedConsoleBuffer
 {
-    private readonly ConcurrentQueue<ConsoleLine> lines = new();
+    private readonly object gate = new();
+    private readonly List<ConsoleLine> lines = [];
     private readonly int capacity;
+    private int next;
     private long sequence;
 
     public BoundedConsoleBuffer(int capacity = 5_000)
@@ -17,14 +18,38 @@ public sealed partial class BoundedConsoleBuffer
 
     public void Add(string stream, string text)
     {
-        var cleaned = AnsiRegex().Replace(text, "");
-        lines.Enqueue(new ConsoleLine(Interlocked.Increment(ref sequence), DateTimeOffset.Now, stream, cleaned));
-        while (lines.Count > capacity)
-            lines.TryDequeue(out _);
+        var cleaned = text.Contains('\x1b') ? AnsiRegex().Replace(text, "") : text;
+        lock (gate)
+        {
+            // stdout and stderr must publish in the same order as their sequence numbers.
+            var line = new ConsoleLine(++sequence, DateTimeOffset.Now, stream, cleaned);
+            if (lines.Count < capacity)
+                lines.Add(line);
+            else
+                lines[next] = line;
+            if (++next == capacity)
+                next = 0;
+        }
     }
 
-    public IReadOnlyList<ConsoleLine> Snapshot(int maximum = 1_000) =>
-        lines.Reverse().Take(Math.Clamp(maximum, 1, capacity)).Reverse().ToArray();
+    public IReadOnlyList<ConsoleLine> Snapshot(int maximum = 1_000)
+    {
+        if (maximum <= 0)
+            return [];
+
+        lock (gate)
+        {
+            var count = Math.Min(maximum, lines.Count);
+            if (count == 0)
+                return [];
+            var result = new ConsoleLine[count];
+            var wrapped = Math.Max(0, count - next);
+            if (wrapped > 0)
+                lines.CopyTo(lines.Count - wrapped, result, 0, wrapped);
+            lines.CopyTo(next - (count - wrapped), result, wrapped, count - wrapped);
+            return result;
+        }
+    }
 
     [GeneratedRegex(@"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])", RegexOptions.Compiled)]
     private static partial Regex AnsiRegex();

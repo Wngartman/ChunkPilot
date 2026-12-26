@@ -35,11 +35,11 @@ internal sealed class WebUiBridgeHost : IDisposable
     {
         if (disposed)
             return Task.CompletedTask;
-        var snapshot = snapshots.Capture(viewModel);
+        var snapshot = snapshots.CaptureElement(viewModel);
         if (!snapshotChanges.HasMeaningfulChanges(snapshot))
             return Task.CompletedTask;
-        var revision = snapshot["revision"]?.GetValue<long>() ?? 0;
-        var envelope = new WebUiEvent(WebUiProtocol.Version, "snapshot.changed", revision, snapshot);
+        var revision = snapshot.GetProperty("revision").GetInt64();
+        var envelope = new WebUiEvent(WebUiProtocol.Version, "snapshot.changed", revision, JsonObject.Create(snapshot)!);
         webView.PostWebMessageAsJson(JsonSerializer.Serialize(envelope, WebUiProtocol.Json));
         return Task.CompletedTask;
     }
@@ -180,21 +180,33 @@ internal sealed class WebUiBridgeHost : IDisposable
 
 internal sealed class WebUiSnapshotChangeDetector
 {
-    private JsonNode? lastMeaningfulSnapshot;
+    private JsonElement? lastMeaningfulSnapshot;
 
-    public bool HasMeaningfulChanges(JsonNode snapshot)
+    public bool HasMeaningfulChanges(JsonElement snapshot)
     {
-        var meaningful = snapshot.DeepClone();
-        if (meaningful is JsonObject values)
-        {
-            values.Remove("revision");
-            values.Remove("capturedAt");
-        }
-
-        if (lastMeaningfulSnapshot is not null && JsonNode.DeepEquals(lastMeaningfulSnapshot, meaningful))
+        if (lastMeaningfulSnapshot is { } previous && SameContents(previous, snapshot))
             return false;
 
-        lastMeaningfulSnapshot = meaningful;
+        lastMeaningfulSnapshot = snapshot;
         return true;
+    }
+
+    private static bool SameContents(JsonElement previous, JsonElement current)
+    {
+        var remaining = 0;
+        foreach (var field in previous.EnumerateObject())
+            if (!Volatile(field))
+                remaining++;
+        foreach (var field in current.EnumerateObject())
+        {
+            if (Volatile(field))
+                continue;
+            if (!previous.TryGetProperty(field.Name, out var prior) || !JsonElement.DeepEquals(prior, field.Value))
+                return false;
+            remaining--;
+        }
+        return remaining == 0;
+
+        static bool Volatile(JsonProperty field) => field.NameEquals("revision") || field.NameEquals("capturedAt");
     }
 }

@@ -279,6 +279,14 @@ if (mode == "high-volume")
     for (var index = 0; index < 10_000; index++)
         Console.WriteLine($"[Server thread/INFO]: generated line {index}");
 }
+if (mode == "mixed-volume")
+{
+    for (var index = 0; index < 500; index++)
+    {
+        Console.WriteLine($"output {index}");
+        Console.Error.WriteLine($"warning {index}");
+    }
+}
 if (mode == "delayed-readiness")
     await Task.Delay(TimeSpan.FromSeconds(6));
 if (mode != "no-readiness")

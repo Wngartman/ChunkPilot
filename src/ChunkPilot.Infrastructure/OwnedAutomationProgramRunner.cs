@@ -36,7 +36,17 @@ public static class OwnedAutomationProgramRunner
         }
         finally
         {
-            try { await job.TerminateRemainingAndProveEmptyAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false); }
+            try
+            {
+                await job.TerminateRemainingAndProveEmptyAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+                // Job accounting may reach zero before the cancelled root releases its working directory.
+                // Wait on the original process handle, even when the caller's token is already cancelled.
+                if (!owned.Process.HasExited)
+                {
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    await owned.Process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+                }
+            }
             finally
             {
                 await reads.CancelAsync().ConfigureAwait(false);

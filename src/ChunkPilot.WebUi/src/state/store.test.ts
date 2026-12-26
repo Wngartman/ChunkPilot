@@ -33,7 +33,8 @@ describe('authoritative WebUI store', () => {
     const target = { ...structuredClone(initial.servers[0]), id: 'server-target', name: 'Duplicate display name' };
     initial.servers.push(target);
     initial.selectedServerId = initial.servers[0].id;
-    const selected = { ...structuredClone(initial), revision: initial.revision + 1, selectedServerId: target.id };
+    const selected = { ...structuredClone(initial), revision: initial.revision + 1, selectedServerId: target.id,
+      workspace: { serverId: target.id, state: 'Loading' }, players: [] };
     const request: BridgeAdapter['request'] = async <T,>(method: BridgeMethod) => {
         expect(method).toBe('snapshot.selectServer');
         return selected as T;
@@ -48,6 +49,22 @@ describe('authoritative WebUI store', () => {
     await useAppStore.getState().command('snapshot.selectServer', { serverId: target.id });
 
     expect(useAppStore.getState().snapshot?.selectedServerId).toBe(target.id);
+  });
+
+  it('rejects mismatched workspace data both on the bridge and in the server cache', async () => {
+    const alpha = selectedFixture('alpha-id', 'Same name', 30, 'AlphaPlayer');
+    const bravo = selectedFixture('bravo-id', 'Same name', 31, 'BravoPlayer');
+    const mixed = { ...alpha, revision: 32, selectedServerId: bravo.selectedServerId };
+    const store = useAppStore.getState();
+    store.applySnapshot(bravo);
+    store.applySnapshot(alpha);
+    store.consumeEvent({ protocolVersion: 1, event: 'snapshot.changed', revision: 32, payload: mixed });
+    expect(useAppStore.getState().snapshot).toBe(bravo);
+    store.setBridge({ request: async <T,>() => mixed as T, subscribe: () => () => undefined, dispose: () => undefined });
+    await expect(store.command('snapshot.selectServer', { serverId: bravo.selectedServerId }))
+      .rejects.toThrow('Server details could not be loaded');
+    expect(useAppStore.getState().serverSnapshots.get('bravo-id')?.players[0].name).toBe('BravoPlayer');
+    expect(useAppStore.getState().snapshot?.players[0].name).toBe('BravoPlayer');
   });
 
   it('restores only the selected server cached workspace while native details refresh', () => {

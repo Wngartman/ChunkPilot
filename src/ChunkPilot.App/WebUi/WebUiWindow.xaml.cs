@@ -52,6 +52,7 @@ public partial class WebUiWindow : Window
     private readonly AgentClient client;
     private readonly DispatcherTimer refreshTimer;
     private readonly WebUiSnapshotMapper snapshots = new();
+    private long selectionRequest;
     private readonly AgentVanillaCreationGateway creation;
     private readonly AgentPaperCreationGateway paperCreation;
     private readonly AgentManagedLoaderCreationGateway loaderCreation;
@@ -634,18 +635,18 @@ public partial class WebUiWindow : Window
                 await viewModel.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
                 return snapshots.Capture(viewModel);
             case "snapshot.selectServer":
-                if (TryServer(parameters, out var selected))
-                {
-                    await InvalidateCurseForgeContentPlanForServerChangeAsync(
-                        selected?.Definition.Id).ConfigureAwait(true);
-                    viewModel.SelectServerCommand.Execute(selected);
-                }
+            {
+                var selected = ResolveServer(parameters, viewModel.Servers, allowDeselect: true);
+                var request = ++selectionRequest;
+                await InvalidateCurseForgeContentPlanForServerChangeAsync(selected?.Definition.Id).ConfigureAwait(true);
+                if (request != selectionRequest)
+                    return snapshots.Capture(viewModel);
+                if (selected is not null)
+                    Select(parameters);
                 else
-                {
-                    await InvalidateCurseForgeContentPlanForServerChangeAsync(null).ConfigureAwait(true);
                     viewModel.NavigateCommand.Execute("Servers");
-                }
                 return snapshots.Capture(viewModel);
+            }
             case "window.drag":
                 DragFromWebUi();
                 return Accepted(method);
@@ -846,8 +847,7 @@ public partial class WebUiWindow : Window
             }
             case "console.send":
                 Select(parameters);
-                viewModel.ConsoleCommand = RequiredString(parameters, "command", 2048);
-                await viewModel.SendConsoleCommandCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await viewModel.SendWebUiConsoleCommandAsync(RequiredString(parameters, "command", 2048)).ConfigureAwait(true);
                 break;
             case "workspace.load":
                 await LoadWorkspaceAsync(parameters).ConfigureAwait(true);
@@ -1019,8 +1019,7 @@ public partial class WebUiWindow : Window
                 await viewModel.CancelPackUpdateCommand.ExecuteAsync(null).ConfigureAwait(true);
                 break;
             case "connectivity.copyAddress":
-                if (!TryServer(parameters, out var addressServer) || addressServer is null)
-                    throw new ArgumentException("Select a server first.");
+                var addressServer = ResolveServer(parameters, viewModel.Servers)!;
                 var addressServerId = addressServer.Definition.Id;
                 var storedRouter = viewModel.Dashboard.RouterMappings.FirstOrDefault(item =>
                     item.ServerId == addressServerId);
@@ -3404,17 +3403,19 @@ public partial class WebUiWindow : Window
 
     private void Select(JsonObject parameters)
     {
-        if (TryServer(parameters, out var server))
-            viewModel.SelectServerCommand.Execute(server);
+        var server = ResolveServer(parameters, viewModel.Servers)!;
+        viewModel.SelectServerCommand.Execute(server);
     }
 
-    private bool TryServer(JsonObject parameters, out ServerSnapshot? server)
+    internal static ServerSnapshot? ResolveServer(JsonObject parameters, IEnumerable<ServerSnapshot> servers,
+        bool allowDeselect = false)
     {
-        var text = OptionalString(parameters, "serverId", 64);
-        server = Guid.TryParse(text, out var id)
-            ? viewModel.Servers.FirstOrDefault(item => item.Definition.Id == id)
-            : viewModel.SelectedServer;
-        return server is not null;
+        if (allowDeselect && parameters.TryGetPropertyValue("serverId", out var value) && value is null)
+            return null;
+        if (!Guid.TryParse(RequiredString(parameters, "serverId", 64), out var id) || id == Guid.Empty)
+            throw new ArgumentException("Select a valid server.");
+        return servers.FirstOrDefault(item => item.Definition.Id == id)
+            ?? throw new InvalidOperationException("That server is no longer available. Refresh the server list.");
     }
 
     private static JsonNode Accepted(string method) =>

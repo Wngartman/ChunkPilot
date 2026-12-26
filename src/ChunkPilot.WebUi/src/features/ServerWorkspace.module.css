@@ -102,6 +102,10 @@
   .consoleToolbar > button { justify-self: end; }
   .wrapToggle { justify-self: center; }
 }
+@container (max-width: 480px) {
+  .consoleLine[data-wrap="true"] { grid-template-columns: auto 1fr; gap: 0 10px; padding-block: 5px; }
+  .consoleLine[data-wrap="true"] .consoleText { grid-column: 1 / -1; }
+}
 .table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .table th { height: 36px; padding: 0 14px; background: var(--cp-input); color: var(--cp-text-muted); font-size: 10px; text-align: left; text-transform: uppercase; letter-spacing: .06em; }
 .table td { height: 50px; padding: 0 14px; border-top: 1px solid var(--cp-border); }
@@ -202,6 +206,9 @@
 .modpackUpdate small { color: var(--cp-text-muted); font-size: 9px; line-height: 1.4; }
 .packEvidence > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 14px 15px; border-bottom: 1px solid var(--cp-border); }
 .packEvidence > header strong { font-size: 13px; }
+@media (max-width: 600px) {
+  .packEvidence > header { flex-direction: column; gap: 8px; }
+}
 .packEvidence > header p { margin: 3px 0 0; color: var(--cp-text-muted); font-size: 10px; line-height: 1.4; }
 .packEvidenceBody { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); }
 .packEvidenceGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border-right: 1px solid var(--cp-border); }

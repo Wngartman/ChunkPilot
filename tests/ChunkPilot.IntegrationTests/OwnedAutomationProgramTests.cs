@@ -24,7 +24,8 @@ public sealed class OwnedAutomationProgramTests : IDisposable
         using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(700));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             OwnedAutomationProgramRunner.RunAsync(Start("staged-validation-child"), timeout.Token));
-        // RunAsync cannot propagate cancellation before its Job emptiness proof has completed.
+        // Callers must be able to retire a staging directory as soon as cancellation returns.
+        Directory.Delete(root);
     }
 
     [Fact(Timeout = 30_000)]
@@ -59,5 +60,9 @@ public sealed class OwnedAutomationProgramTests : IDisposable
         return start;
     }
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    public void Dispose()
+    {
+        if (Directory.Exists(root))
+            Directory.Delete(root, recursive: true);
+    }
 }

@@ -31,6 +31,38 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+it('keeps a rejected command and never clears the next draft when a send finishes', async () => {
+  const serverId = useAppStore.getState().snapshot!.servers[0].id;
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  let attempts = 0;
+  useAppStore.getState().setBridge({
+    request: async <T,>(method: string) => {
+      if (method !== 'console.send') return {} as T;
+      if (++attempts === 1) throw new Error('Server is stopping');
+      await pending;
+      return { accepted: true } as T;
+    },
+    dispose: () => undefined, subscribe: () => () => undefined
+  });
+  render(<NavigationGuardProvider><ServerWorkspace serverId={serverId} /></NavigationGuardProvider>);
+  const entry = screen.getByRole('textbox', { name: 'Server command' }) as HTMLInputElement;
+  const send = screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement;
+  fireEvent.change(entry, { target: { value: 'list' } });
+  await act(async () => { fireEvent.click(send); });
+  expect(entry.value).toBe('list');
+  expect(useAppStore.getState().error).toBe('Server is stopping');
+  fireEvent.click(send);
+  expect(send.disabled).toBe(true);
+  fireEvent.click(send);
+  fireEvent.change(entry, { target: { value: 'save-all' } });
+  await act(async () => { finish(); });
+  expect(attempts).toBe(2);
+  expect(entry.value).toBe('save-all');
+  await act(async () => { fireEvent.click(send); });
+  expect(entry.value).toBe('');
+});
+
 it('follows same-count buffer appends and late measured height, but an upward wheel cancels the queued correction', () => {
   const current = useAppStore.getState().snapshot!;
   render(<NavigationGuardProvider><ServerWorkspace serverId={current.servers[0].id} /></NavigationGuardProvider>);

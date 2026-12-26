@@ -741,6 +741,27 @@ public sealed class ManagedServerIntegrationTests : IAsyncLifetime
         Assert.True((await server.StopAsync()).Success);
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task Concurrent_console_streams_are_fully_saved_in_the_daily_log()
+    {
+        Guid serverId;
+        await using (var server = CreateManaged("mixed-volume"))
+        {
+            serverId = server.Definition.Id;
+            Assert.True((await server.StartAsync()).Success);
+            Assert.Empty(server.Snapshot(0).Console);
+            Assert.True((await server.StopAsync()).Success);
+        }
+
+        var lines = Directory.EnumerateFiles(Path.Combine(paths.Logs, "Console"), $"{serverId:N}-*.log")
+            .OrderBy(path => path).SelectMany(File.ReadLines).ToArray();
+        Assert.Equal(Enumerable.Range(0, 500).Select(i => $"[stdout] output {i}"),
+            lines.Where(line => line.Contains("[stdout] output ")).Select(line => line[line.IndexOf('[')..]));
+        Assert.Equal(Enumerable.Range(0, 500).Select(i => $"[stderr] warning {i}"),
+            lines.Where(line => line.Contains("[stderr] warning ")).Select(line => line[line.IndexOf('[')..]));
+        Assert.Contains(lines, line => line.Contains("Stopping server"));
+    }
+
     [Fact(Timeout = 20_000)]
     public async Task Manual_stop_cancels_a_pending_crash_restart()
     {

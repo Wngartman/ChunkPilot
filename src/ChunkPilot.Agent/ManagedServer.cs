@@ -14,6 +14,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
 {
     internal static readonly TimeSpan ManualStopGateDeadline = TimeSpan.FromSeconds(10);
     private readonly SemaphoreSlim operationGate = new(1, 1);
+    private readonly SemaphoreSlim consoleLogGate = new(1, 1);
     private readonly object processGate = new();
     private readonly LifecycleStateMachine lifecycle = new();
     private readonly BoundedConsoleBuffer console;
@@ -1667,16 +1668,31 @@ public sealed partial class ManagedServer : IAsyncDisposable
         TaskCompletionSource<bool> attemptReadiness,
         CancellationToken cancellationToken)
     {
+        var batch = new StringBuilder();
+        var logDate = DateTime.Today;
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                // Coalesce buffered bursts, but publish a quiet stream's last line before waiting.
+                var read = reader.ReadLineAsync(cancellationToken);
+                if (!read.IsCompleted && batch.Length != 0)
+                    await FlushLogAsync().ConfigureAwait(false);
+                var line = await read.ConfigureAwait(false);
                 if (line is null)
                     break;
                 ObserveStartupOutput(attemptReadiness, line);
                 console.Add(streamName, line);
-                await AppendRollingLogAsync(streamName, line, cancellationToken).ConfigureAwait(false);
+                var now = DateTimeOffset.Now;
+                if (now.Date != logDate)
+                {
+                    if (batch.Length != 0)
+                        await FlushLogAsync().ConfigureAwait(false);
+                    logDate = now.Date;
+                }
+                batch.AppendLine($"{now:O} [{streamName}] {line}");
+                if (batch.Length >= 16 * 1024)
+                    await FlushLogAsync().ConfigureAwait(false);
                 if (Regex.IsMatch(line, Definition.ReadinessPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                     attemptReadiness.TrySetResult(true);
                 if (GameServerRuntimeProfiles.IsSaveConfirmation(Definition, line))
@@ -1697,6 +1713,18 @@ public sealed partial class ManagedServer : IAsyncDisposable
         catch (IOException exception)
         {
             logger.LogWarning(exception, "Console stream ended for {Server}", Definition.Name);
+        }
+        finally
+        {
+            if (batch.Length != 0)
+                await FlushLogAsync().ConfigureAwait(false);
+        }
+
+        async Task FlushLogAsync()
+        {
+            var text = batch.ToString();
+            batch.Clear();
+            await AppendRollingLogAsync(logDate, text).ConfigureAwait(false);
         }
     }
 
@@ -2111,20 +2139,24 @@ public sealed partial class ManagedServer : IAsyncDisposable
         detachedIdentity = null;
     }
 
-    private async Task AppendRollingLogAsync(string streamName, string line, CancellationToken cancellationToken)
+    private async Task AppendRollingLogAsync(DateTime date, string text)
     {
+        // Both redirected streams append to one daily file. Finish already-read data even on stop.
+        await consoleLogGate.WaitAsync().ConfigureAwait(false);
         try
         {
             var directory = Path.Combine(paths.Logs, "Console");
             Directory.CreateDirectory(directory);
-            var path = Path.Combine(directory, $"{Definition.Id:N}-{DateTime.Now:yyyyMMdd}.log");
-            await File.AppendAllTextAsync(path,
-                $"{DateTimeOffset.Now:O} [{streamName}] {line}{Environment.NewLine}",
-                Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            var path = Path.Combine(directory, $"{Definition.Id:N}-{date:yyyyMMdd}.log");
+            await File.AppendAllTextAsync(path, text, Encoding.UTF8).ConfigureAwait(false);
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(exception, "Could not append console log for {Server}", Definition.Name);
+        }
+        finally
+        {
+            consoleLogGate.Release();
         }
     }
 
@@ -2562,6 +2594,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
         process?.Dispose();
         ownedProcess?.Dispose();
         operationGate.Dispose();
+        consoleLogGate.Dispose();
         lifetime.Dispose();
     }
 

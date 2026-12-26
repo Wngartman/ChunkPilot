@@ -181,6 +181,8 @@ public sealed class ServerSupervisor : IAsyncDisposable
             await removed.DisposeAsync().ConfigureAwait(false);
     }
 
+    internal HostSnapshot SampleHost() => statistics.SampleHost(paths);
+
     public async Task<DashboardSnapshot> DashboardAsync(CancellationToken cancellationToken = default)
     {
         foreach (var server in servers.Values)
@@ -198,7 +200,7 @@ public sealed class ServerSupervisor : IAsyncDisposable
         {
             AgentConnected = true,
             Timestamp = DateTimeOffset.Now,
-            Host = statistics.SampleHost(paths),
+            Host = SampleHost(),
             Servers = snapshots,
             NetworkConfigurations = networkConfigurations,
             RouterMappings = routerMappings,

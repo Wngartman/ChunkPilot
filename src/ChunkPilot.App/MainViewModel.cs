@@ -1193,7 +1193,24 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!CanSendConsoleCommand)
             return;
-        var command = ConsoleCommand.Trim();
+        await SendConsoleCoreAsync(ConsoleCommand.Trim()).ConfigureAwait(true);
+    }
+
+    internal async Task SendWebUiConsoleCommandAsync(string command)
+    {
+        var result = await SendConsoleCoreAsync(command.Trim()).ConfigureAwait(true);
+        if (!result.Success)
+            throw new InvalidOperationException(result.Message);
+    }
+
+    private async Task<OperationResult> SendConsoleCoreAsync(string command)
+    {
+        if (SelectedServer is not { } server)
+            return OperationResult.Fail("Select a server first.");
+        if (isSendingConsoleCommand || IsBusy)
+            return OperationResult.Fail("Wait for the current operation to finish before sending a command.");
+        var serverId = server.Definition.Id;
+        OperationResult? result = null;
         isSendingConsoleCommand = true;
         SendConsoleCommandCommand.NotifyCanExecuteChanged();
         consoleFollow.CommandSent();
@@ -1204,20 +1221,21 @@ public sealed partial class MainViewModel : ObservableObject
         {
             await RunBusyAsync("Sending console command…", async () =>
             {
-                var result = await client.SendAsync<OperationResult>("SendCommand",
-                    new CommandRequest(SelectedServer!.Definition.Id, command)).ConfigureAwait(true);
+                result = await client.SendAsync<OperationResult>("SendCommand",
+                    new CommandRequest(serverId, command)).ConfigureAwait(true);
                 StatusMessage = result.Message;
                 // Cleared only once the send has been accepted. A command that could not be sent stays
                 // in the box so it can be corrected or retried rather than silently lost.
-                if (result.Success)
+                if (result.Success && SelectedServer?.Definition.Id == serverId && ConsoleCommand.Trim() == command)
                     ConsoleCommand = "";
                 await RefreshAsync().ConfigureAwait(true);
                 // A command typed here can change exactly what the other pages show. The server writes
                 // its files as it answers, so a re-read is queued rather than done inline; the access
                 // stamp picks up anything that lands later.
-                if (result.Success)
+                if (result.Success && SelectedServer?.Definition.Id == serverId)
                     await ReloadAfterConsoleCommandAsync(command).ConfigureAwait(true);
             }).ConfigureAwait(true);
+            return result ?? OperationResult.Fail(StatusMessage);
         }
         finally
         {
