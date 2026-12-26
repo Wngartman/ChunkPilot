@@ -420,7 +420,7 @@
 .table td, .table th { overflow-wrap: anywhere; }
 .tableActions { flex-wrap: nowrap; }
 .tableActions > button { flex-shrink: 0; white-space: nowrap; }
-@media (min-width: 981px) {
+@container workspace (min-width: 936px) {
   .table td:last-child:has(.tableActions) { width: 1%; white-space: nowrap; }
 }
 .playerWorkspace .tableActions { flex-wrap: nowrap; }

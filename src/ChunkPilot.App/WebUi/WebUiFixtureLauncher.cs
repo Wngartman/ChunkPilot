@@ -435,6 +435,8 @@ internal static class WebUiFixtureLauncher
                         if (!(e instanceof HTMLElement) || e.clientWidth < 4 || e.closest('[hidden]')) continue;
                         const style = getComputedStyle(e);
                         if (e.closest('thead') && getComputedStyle(e.closest('thead')).clipPath !== 'none') continue;
+                        if (e.tagName === 'TH' && e.innerText.trim() && e.clientHeight > 56)
+                          findings.push(['wrapped heading', e.tagName, e.clientWidth, e.clientHeight]);
                         if (e.scrollWidth > e.clientWidth + 2 && !e.matches('input,textarea,select,pre') &&
                             !e.querySelector(':scope > [data-wrap="false"]') && style.textOverflow !== 'ellipsis' &&
                             !['scroll','auto'].includes(style.overflowX))
