@@ -28,6 +28,13 @@ internal interface ICertificationRecycleBin
 /// </summary>
 internal sealed class SilentWindowsCertificationRecycleBin : ICertificationRecycleBin
 {
+    // IFileOperation may downgrade a recycle request to a direct delete. Refuse that
+    // transfer before it starts, even when all interactive prompts are disabled.
+    private const uint TransferSourceRecycleIfPossible = 0x80;
+    private const int AbortOperation = unchecked((int)0x80004004);
+    internal static int CheckDeleteFlags(uint flags) =>
+        (flags & TransferSourceRecycleIfPossible) != 0 ? 0 : AbortOperation;
+
     private const uint FileOperationSilent = 0x0004;
     private const uint FileOperationNoConfirmation = 0x0010;
     private const uint FileOperationNoErrorUi = 0x0400;
@@ -300,7 +307,7 @@ internal sealed class SilentWindowsCertificationRecycleBin : ICertificationRecyc
             string? newName,
             int copyResult,
             IShellItem? newlyCreated) => 0;
-        public int PreDeleteItem(uint flags, IShellItem item) => 0;
+        public int PreDeleteItem(uint flags, IShellItem item) => CheckDeleteFlags(flags);
 
         public int PostDeleteItem(
             uint flags,
@@ -424,7 +431,9 @@ internal static class OwnedCertificationRunCleanup
                 DirectoriesMovedToRecycleBin = 0,
                 SourceRunRootAbsent = !Directory.Exists(runRoot),
                 Success = false,
-                Outcome = "Windows Recycle Bin move failed; no permanent-delete fallback was used."
+                Outcome = Directory.Exists(runRoot)
+                    ? "Windows could not recycle the test run. Its folder was retained for review."
+                    : "Windows did not confirm a recoverable Recycle Bin item. The original folder is missing."
             });
         }
 
