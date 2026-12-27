@@ -92,7 +92,19 @@ The extended checks passed after correcting the order of protocol selection.
 
 For the six releases without official downloads, versions 1.0 through 1.2.4, a separate managed test
 used supplied dedicated-server JARs. See [historical servers](HISTORICAL-SERVERS.md) for the
-Alpha and Beta results. The December run did not repeat the snapshot campaign or test sign-in.
+Alpha and Beta results. The December run did not repeat the snapshot campaign.
+
+### Two-player checks
+
+Two headless test clients joined each of 136 distinct dedicated-server builds on loopback.
+On 38 historical builds through 1.2.5 and 12 builds from 1.3.1 through 1.6.4, one client
+received the other’s chat message. On the 86 later releases through 26.4.1, both received
+a server broadcast and a server-list query showed two players. All worlds saved and stopped.
+The 26.4 tests passed with the default compression settings after updating the test client.
+
+These checks used disposable local identities in isolated worlds with online authentication
+disabled. They did not test Microsoft account sign-in, an Internet connection or a full game
+client. Keep authentication enabled on real servers.
 
 ## Promoted runtime evidence
 

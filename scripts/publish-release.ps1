@@ -50,6 +50,31 @@ function Invoke-GitSingleLine([Parameter(ValueFromRemainingArguments)][string[]]
     return ([string]$lines[0]).Trim()
 }
 
+function Wait-ReleaseRunVisible([string]$RunId, [string]$ExpectedHead) {
+    # Dispatch may return the ID a few seconds before the Actions read API can see it.
+    # Retry the lookup only, never the dispatch. An unknown run must not start a new release.
+    for ($attempt = 1; $attempt -le 10; $attempt++) {
+        $previousErrorActionPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            $response = @(& gh run view $RunId --repo $Repository --json headSha 2>&1)
+            $exitCode = $LASTEXITCODE
+        }
+        finally {
+            $ErrorActionPreference = $previousErrorActionPreference
+        }
+        if ($exitCode -eq 0) {
+            $visible = ($response -join "`n") | ConvertFrom-Json
+            if ($visible.headSha -ne $ExpectedHead) { throw "Release run $RunId targets a different commit." }
+            return
+        }
+        if (($response -join "`n") -notmatch 'HTTP 404' -or $attempt -eq 10) {
+            throw "Could not verify release run $RunId. Check $runUrl before retrying."
+        }
+        Start-Sleep -Seconds 2
+    }
+}
+
 function Assert-GitHubReleaseUnused([string]$ReleaseTag) {
     $previousErrorActionPreference = $ErrorActionPreference
     try {
@@ -141,6 +166,7 @@ try {
 
     $runUrl = "https://github.com/$Repository/actions/runs/$runId"
     Write-Host "Watching exact release run: $runUrl"
+    Wait-ReleaseRunVisible $runId $head
     & gh run watch $runId --repo $Repository --exit-status
     if ($LASTEXITCODE -ne 0) { throw "Release workflow failed: $runUrl" }
 

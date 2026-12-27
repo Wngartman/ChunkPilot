@@ -31,11 +31,34 @@ if (Test-Path -LiteralPath $installRoot) {
     throw "The disposable runner is not clean; the install directory already exists: $installRoot"
 }
 
+function Invoke-InstallerProcess([string]$File, [string[]]$Arguments, [string]$LogPath, [int]$TimeoutSeconds = 240) {
+    # Wait for Inno to report the result. Start-Process -Wait can also wait for long-lived
+    # descendants of the WebView2 bootstrapper, well after Inno itself has exited.
+    $phase = [IO.Path]::GetFileNameWithoutExtension($LogPath)
+    Write-Host "Starting $phase"
+    $info = [Diagnostics.ProcessStartInfo]::new($File)
+    $info.UseShellExecute = $false
+    $info.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+    $info.CreateNoWindow = $true
+    foreach ($argument in $Arguments) { $info.ArgumentList.Add($argument) }
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+            if (Test-Path -LiteralPath $LogPath) { Get-Content -LiteralPath $LogPath -Tail 30 | ForEach-Object { Write-Host $_ } }
+            if (-not $process.HasExited) { $process.Kill($true) }
+            throw "$phase exceeded $TimeoutSeconds seconds."
+        }
+        Write-Host "$phase exited with code $($process.ExitCode)"
+        return $process.ExitCode
+    }
+    finally { $process.Dispose() }
+}
+
 function Invoke-Setup([string]$SetupPath, [string]$LogPath) {
     $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/TASKS=', "/LOG=$LogPath")
-    $process = Start-Process -FilePath $SetupPath -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
-    if ($process.ExitCode -notin @(0, 3010)) {
-        throw "ChunkPilot setup failed with exit code $($process.ExitCode). Log: $LogPath"
+    $exitCode = Invoke-InstallerProcess $SetupPath $arguments $LogPath
+    if ($exitCode -notin @(0, 3010)) {
+        throw "ChunkPilot setup failed with exit code $exitCode. Log: $LogPath"
     }
 }
 
@@ -74,7 +97,9 @@ function Invoke-AgentRequest([string]$PipeName, [string]$Operation, [object]$Pay
         $request = @{ requestId = [Guid]::NewGuid().ToString('N'); operation = $Operation; payload = $Payload } |
             ConvertTo-Json -Compress -Depth 12
         $writer.WriteLine($request)
-        $response = $reader.ReadLine() | ConvertFrom-Json
+        $read = $reader.ReadLineAsync()
+        if (-not $read.Wait($TimeoutMilliseconds)) { throw "Timed out waiting for Agent operation $Operation." }
+        $response = $read.GetAwaiter().GetResult() | ConvertFrom-Json
         if (-not $response.success) { throw "Agent rejected ${Operation}: $($response.error)" }
         return $response.payload
     }
@@ -188,14 +213,14 @@ foreach ($path in $fixtures) {
 
 $uninstaller = Join-Path $installRoot 'unins000.exe'
 if (-not (Test-Path -LiteralPath $uninstaller)) { throw 'Installed uninstaller is missing.' }
-$uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallLog") -WindowStyle Hidden -Wait -PassThru
-if ($uninstallProcess.ExitCode -notin @(0, 3010)) {
+$uninstallCode = Invoke-InstallerProcess $uninstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallLog") $uninstallLog
+if ($uninstallCode -notin @(0, 3010)) {
     if (Test-Path -LiteralPath $uninstallLog) {
         Write-Host '--- Inno uninstall log (last 250 lines) ---'
         Get-Content -LiteralPath $uninstallLog -Tail 250 | ForEach-Object { Write-Host $_ }
         Write-Host '--- End Inno uninstall log ---'
     }
-    throw "Uninstall failed with exit code $($uninstallProcess.ExitCode)."
+    throw "Uninstall failed with exit code $uninstallCode."
 }
 
 if ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $agent)) { throw 'Uninstall left application binaries behind.' }
@@ -243,10 +268,9 @@ if (-not [string]::IsNullOrWhiteSpace($PreviousInstallerPath)) {
         }
     }
     $upgradeUninstaller = Join-Path $installRoot 'unins000.exe'
-    $upgradeUninstall = Start-Process -FilePath $upgradeUninstaller -ArgumentList @(
-        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$upgradeUninstallLog") `
-        -WindowStyle Hidden -Wait -PassThru
-    if ($upgradeUninstall.ExitCode -notin @(0, 3010)) { throw 'Uninstall after prior-release upgrade failed.' }
+    $upgradeUninstallCode = Invoke-InstallerProcess $upgradeUninstaller @(
+        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$upgradeUninstallLog") $upgradeUninstallLog
+    if ($upgradeUninstallCode -notin @(0, 3010)) { throw 'Uninstall after prior-release upgrade failed.' }
     foreach ($path in $fixtures) {
         if (-not (Test-Path -LiteralPath $path) -or
             (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $upgradeBefore[$path]) {
