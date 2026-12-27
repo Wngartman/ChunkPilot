@@ -631,19 +631,28 @@ public sealed class ManagedServerIntegrationTests : IAsyncLifetime
             }
         };
         Assert.True(candidate.Start());
-        await using var server = CreateManaged("normal");
-        server.MarkDetached(new ProcessIdentity
-        {
-            ServerId = server.Definition.Id,
-            ProcessId = candidate.Id,
-            ProcessStartTime = new DateTimeOffset(candidate.StartTime),
-            ProcessCreationTicks = ProcessCreationIdentity.Unknown,
-            ExecutablePath = candidate.MainModule!.FileName,
-            WorkingDirectory = root,
-            CommandSignature = "legacy"
-        });
         try
         {
+            // Windows can return a null MainModule between process creation and image load.
+            // Wait for the actual child and keep setup failures inside the cleanup boundary.
+            using var ready = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            string? line;
+            do
+            {
+                line = await candidate.StandardOutput.ReadLineAsync(ready.Token);
+                Assert.NotNull(line);
+            } while (!line.Contains("Done (", StringComparison.Ordinal));
+            await using var server = CreateManaged("normal");
+            server.MarkDetached(new ProcessIdentity
+            {
+                ServerId = server.Definition.Id,
+                ProcessId = candidate.Id,
+                ProcessStartTime = new DateTimeOffset(candidate.StartTime),
+                ProcessCreationTicks = ProcessCreationIdentity.Unknown,
+                ExecutablePath = Assert.IsType<ProcessModule>(candidate.MainModule).FileName,
+                WorkingDirectory = root,
+                CommandSignature = "legacy"
+            });
             var result = await server.ForceTerminateAsync("Application exit");
 
             Assert.False(result.Success);

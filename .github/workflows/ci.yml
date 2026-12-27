@@ -37,6 +37,8 @@ jobs:
           $highRisk = @($files | Where-Object {
             $_ -match 'Lifecycle|ManagedServer|ProcessIdentity|Backup|Restore|Deletion|Networking|Router|Firewall|Migration|Installer|AgentPipe|ChunkPilotStore|\.github/workflows/release|scripts/(publish|package-release|test-installer)'
           }).Count -gt 0
+          # Integration tests build the desktop host and require the solution restore, even for script-only changes.
+          $dotnet = $dotnet -or $highRisk
           "frontend=$($frontend.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           "curseforgeservice=$($curseForgeService.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           "dotnet=$($dotnet.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
