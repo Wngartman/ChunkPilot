@@ -70,6 +70,32 @@ function Get-ChunkPilotUninstallEntry {
     Get-ItemProperty -LiteralPath $path
 }
 
+function Get-RegisteredUninstaller([string]$Root) {
+    $registration = Get-ChunkPilotUninstallEntry
+    $command = ([string]$registration.UninstallString).Trim()
+    # Inno can select another suffix on reinstall. Accept only its registered executable
+    # immediately inside this fixture installation, with no extra command-line arguments.
+    if ($command -match '^"([^"]+)"$') { $command = $Matches[1] }
+    if (-not [IO.Path]::IsPathFullyQualified($command) -or $command.Contains('"') -or
+        [IO.Path]::GetFileName($command) -notmatch '^unins[0-9]{3}\.exe$' -or
+        [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($command)) -ne [IO.Path]::GetFullPath($Root) -or
+        -not (Test-Path -LiteralPath $command -PathType Leaf) -or
+        ((Get-Item -LiteralPath $command).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'The registered ChunkPilot uninstaller is missing or outside the test installation.'
+    }
+    Write-Host ("Registered uninstaller: " + [IO.Path]::GetFileName($command))
+    return $command
+}
+
+function Wait-ForUninstallCleanup([string]$Uninstaller) {
+    # Inno can remove its original executable asynchronously after uninstall.
+    $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
+    while (Test-Path -LiteralPath $Uninstaller) {
+        if ([DateTimeOffset]::UtcNow -ge $deadline) { throw 'Uninstaller remained after cleanup.' }
+        Start-Sleep -Milliseconds 200
+    }
+}
+
 function Get-Shortcut([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { throw "Expected Start Menu shortcut is missing: $Path" }
     $shell = New-Object -ComObject WScript.Shell
@@ -211,8 +237,7 @@ foreach ($path in $fixtures) {
     $before[$path] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
 }
 
-$uninstaller = Join-Path $installRoot 'unins000.exe'
-if (-not (Test-Path -LiteralPath $uninstaller)) { throw 'Installed uninstaller is missing.' }
+$uninstaller = Get-RegisteredUninstaller $installRoot
 $uninstallCode = Invoke-InstallerProcess $uninstaller @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallLog") $uninstallLog
 if ($uninstallCode -notin @(0, 3010)) {
     if (Test-Path -LiteralPath $uninstallLog) {
@@ -223,6 +248,7 @@ if ($uninstallCode -notin @(0, 3010)) {
     throw "Uninstall failed with exit code $uninstallCode."
 }
 
+Wait-ForUninstallCleanup $uninstaller
 if ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $agent)) { throw 'Uninstall left application binaries behind.' }
 if (Test-Path -LiteralPath $normalShortcutPath) { throw 'Uninstall left the Start Menu shortcut behind.' }
 if (Get-ChunkPilotUninstallEntry) { throw 'Uninstall registration remains after uninstall.' }
@@ -267,10 +293,14 @@ if (-not [string]::IsNullOrWhiteSpace($PreviousInstallerPath)) {
             throw "Prior-release upgrade changed persistent fixture data: $path"
         }
     }
-    $upgradeUninstaller = Join-Path $installRoot 'unins000.exe'
+    $upgradeUninstaller = Get-RegisteredUninstaller $installRoot
     $upgradeUninstallCode = Invoke-InstallerProcess $upgradeUninstaller @(
         '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$upgradeUninstallLog") $upgradeUninstallLog
     if ($upgradeUninstallCode -notin @(0, 3010)) { throw 'Uninstall after prior-release upgrade failed.' }
+    Wait-ForUninstallCleanup $upgradeUninstaller
+    if ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $agent) -or (Get-ChunkPilotUninstallEntry)) {
+        throw 'Uninstall after upgrade left application files or registration behind.'
+    }
     foreach ($path in $fixtures) {
         if (-not (Test-Path -LiteralPath $path) -or
             (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $upgradeBefore[$path]) {
