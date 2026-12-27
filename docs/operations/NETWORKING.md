@@ -32,6 +32,25 @@ currently install or manage those services; a native tunnel integration is not a
 A private/shared WAN address may indicate CGNAT; the safe next step is to ask the ISP or consider one of
 those separately configured alternatives.
 
+## When automatic setup stalls
+
+Choose **Settings → Connectivity → Internet** on the server. Check the active network, review any
+Windows approval, then run the router check. A separate approval names the server port before
+ChunkPilot requests a mapping. Switching the selected server, changing its port, or changing the
+audience clears a pending approval.
+
+The [UPnP search](https://openconnectivity.org/upnp-specs/UPnP-arch-DeviceArchitecture-v2.0-20200417.pdf)
+asks for IGD devices and WAN services on the chosen LAN adapter. If multicast gets no reply, ChunkPilot
+also asks the selected gateway directly within the existing timeout. It checks alternative WAN
+services with a read-only request. Device descriptions and control URLs must use that gateway’s
+IP address. Redirects, proxies, and control URLs on a different device are excluded.
+
+**Router did not answer** means automatic setup is still unconfirmed. Check LAN play, retry on the
+normal home network and use **Connection options** for manual setup. A mapping can still be blocked
+upstream. The [Starlink router](https://starlink.com/us/support/article/e3e6bb65-2bbc-1c8a-0c42-74b4776a64f8)
+requires different hardware and a public IPv4 assignment for direct inbound hosting. A separately
+configured private network is another option.
+
 ## WebUI presentation mapping
 
 The native `ServerConnectionSummary` contract drives the server header, Overview, Share, Servers,

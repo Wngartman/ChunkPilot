@@ -170,6 +170,36 @@ describe('server connectivity presentation', () => {
     expect(screen.getByRole('button', { name: 'Continue Windows setup' })).toBeTruthy();
   });
 
+  it.each(['Undetermined', 'Unavailable', 'NeedsAttention', 'Conflict'])('surfaces %s without starting the server or changing access', phase => {
+    window.history.replaceState({}, '', '/?tab=settings&settings=Connectivity');
+    const current = structuredClone(fixtures.stopped);
+    const network = current.connectivity!;
+    network.mode = 'PortForwarding';
+    network.firewall.configured = true;
+    Object.assign(network.router, { phase, enabled: true, badge: 'Needs attention', title: 'Review router setup' });
+    useAppStore.setState({ snapshot: current });
+    const server = workspace();
+    expect(screen.getByText('Connection options').closest('details')).toBeNull();
+    expect(within(screen.getByLabelText('Internet setup progress')).getByText('Needs attention')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry router check' }));
+    expect(calls.filter(item => item.method !== 'workspace.load')).toEqual([
+      { method: 'connectivity.router.check', params: { serverId: server.id } }
+    ]);
+  });
+
+  it('never skips an unavailable firewall action to start a stopped server', () => {
+    window.history.replaceState({}, '', '/?tab=settings&settings=Connectivity');
+    const current = structuredClone(fixtures.stopped);
+    current.connectivity!.mode = 'PortForwarding';
+    current.connectivity!.firewall.primaryAction = null;
+    current.connectivity!.firewall.configured = false;
+    current.connectivity!.router.canCheck = false;
+    useAppStore.setState({ snapshot: current });
+    workspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Firewall help' }));
+    expect(calls.filter(item => item.method !== 'workspace.load')).toEqual([]);
+  });
+
   it('keeps a previously checked Internet address copyable without calling it current or verified', () => {
     const current = structuredClone(fixtures.running);
     current.connectivity!.mode = 'PortForwarding';

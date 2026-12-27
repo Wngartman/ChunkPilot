@@ -221,6 +221,7 @@ internal static class WebUiFixtureLauncher
                 ("connectivity-pending", "running", "servers", "settings", null, "connectivity-pending", false, 1280, 820),
                 ("connectivity-owned", "running", "servers", "settings", null, "connectivity-unverified", false, 1280, 820),
                 ("connectivity-public", "running", "servers", "overview", null, "connectivity-public", false, 1280, 820),
+                ("connectivity-silent", "running", "servers", "settings", null, "connectivity-silent", false, 1280, 820),
                 ("connectivity-failure", "running", "servers", "overview", null, "connectivity-failure", false, 1280, 820),
                 ("console-wrapped", "running", "servers", "console", null, "console-wrapped", false, 1280, 820),
                 ("console-unwrapped", "running", "servers", "console", null, "console-unwrapped", false, 1280, 820),
@@ -278,7 +279,7 @@ internal static class WebUiFixtureLauncher
             var narrow = captures.Where(item => item.Name is "dashboard-several" or "server-library" or
                 "automation" or "activity" or "global-settings" or "help" or "overview-running" or "heap-crash" or
                 "console-wrapped" or "players" or "files" or "files-editor" or "ram-review" or "backups" or "versions" or "server-appearance" or
-                "settings-privacy" or "settings-build-details" or "general" or "resources" or "connectivity-owned" or
+                "settings-privacy" or "settings-build-details" or "general" or "resources" or "connectivity-owned" or "connectivity-silent" or
                 "plugins-installed" or "modpack-installed" or "mods-installed" or "mods-browse" or "datapacks" or
                 "create-game" or "create-modpack-curseforge-many" or "create-review" or "advanced-version" or "share")
                 .Select(item => (item.Name + "-compact", item.Fixture, item.Page, item.Tab, item.Stage, item.Mode,
@@ -303,7 +304,7 @@ internal static class WebUiFixtureLauncher
                 await NavigateAsync(capture.Fixture, captureProvider, capture.Page, capture.Tab, capture.Stage,
                     scenario switch
                     {
-                        "connectivity-pending" or "connectivity-owned" => "Connectivity",
+                        "connectivity-pending" or "connectivity-owned" or "connectivity-silent" => "Connectivity",
                         "help-center" => "Help & troubleshooting",
                         "settings-privacy" => "Privacy & diagnostics",
                         "settings-about" or "settings-build-details" => "About",

@@ -45,8 +45,8 @@ Metadata-only smoke and archive inspection do not constitute server startup or r
 The full release factory runs only for an explicit release or a frozen high-risk milestone:
 
 ```powershell
-.\scripts\publish.ps1 -BuildInstaller -ReleaseTag v1.0.1
-.\scripts\package-release.ps1 -ReleaseTag v1.0.1
+.\scripts\publish.ps1 -BuildInstaller -ReleaseTag v1.0.2
+.\scripts\package-release.ps1 -ReleaseTag v1.0.2
 ```
 
 Release automation builds once, tests those exact artifacts, and publishes only the tested commit. See [release instructions](../release/RELEASING.md).

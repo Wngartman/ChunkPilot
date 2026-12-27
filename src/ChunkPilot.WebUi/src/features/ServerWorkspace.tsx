@@ -172,7 +172,7 @@ export function ServerWorkspace({ serverId, onOpenHelp = () => undefined }: { se
         {detailsReady && tab === 'content' && <ContentPage server={server} onHelp={onOpenHelp} />}
         {detailsReady && tab === 'backups' && <BackupsPage server={server} />}
         {detailsReady && tab === 'versions' && <VersionsPage server={server} />}
-        {detailsReady && tab === 'settings' && <ServerSettingsPage key={server.id} server={server} initialCategory={settingsCategory} />}
+        {detailsReady && tab === 'settings' && <ServerSettingsPage key={server.id} server={server} initialCategory={settingsCategory} onHelp={onOpenHelp} />}
       </>}
     </div>
     {scopedSnapshotReady && <ShareDialog open={shareOpen} onClose={closeShare} server={server} connectivity={snapshot.connectivity?.serverId === server.id ? snapshot.connectivity : null} onManage={() => { closeShare(); openSettings('Connectivity'); }} />}
@@ -1388,7 +1388,7 @@ function VersionsPage({ server }: { server: ServerSummary }) {
   </div>;
 }
 
-function ServerSettingsPage({ server, initialCategory }: { server: ServerSummary; initialCategory: string }) {
+function ServerSettingsPage({ server, initialCategory, onHelp }: { server: ServerSummary; initialCategory: string; onHelp: (id: string) => void }) {
   const received = useAppStore(state => state.snapshot!.serverSettings);
   const busyPort = useAppStore(state => state.busy.has('diagnostics.suggestPort'));
   const authoritative = received?.serverId === server.id ? received : null;
@@ -1455,13 +1455,13 @@ function ServerSettingsPage({ server, initialCategory }: { server: ServerSummary
       </>}
       {category === 'Gameplay' && <><Setting label="Maximum players" detail="The slot limit reported by the server."><TextInput aria-label="Maximum players" type="number" min={1} max={1000} value={draft.maximumPlayers} onChange={event => update('maximumPlayers', Number(event.target.value))} /></Setting><Setting label="Difficulty" detail="Applied through server.properties and may require restart."><SelectInput aria-label="Difficulty" value={draft.difficulty} onChange={event => update('difficulty', event.target.value)}>{!['peaceful', 'easy', 'normal', 'hard'].includes(draft.difficulty) && <option value={draft.difficulty}>Custom value: {draft.difficulty || '(empty)'}</option>}<option value="peaceful">Peaceful</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></SelectInput></Setting><Setting label="Player versus player" detail="Allow players to damage one another."><Toggle label="Player versus player" value={draft.pvp} onChange={value => update('pvp', value)} /></Setting></>}
       {category === 'Resources' && <><Setting label="Maximum memory" detail={server.modpack ? 'Use the pack author’s recommendation and leave room for Windows.' : 'Choose a preset or enter an exact amount.'}><MemoryControl key={`maximum-${editorReset}`} valueMib={draft.maximumRamMb} onChange={value => update('maximumRamMb', value)} onValidityChange={setMaximumMemoryValid} hostTotalBytes={useAppStore.getState().snapshot?.host.totalMemoryBytes} ariaLabel="Maximum server memory" /></Setting><details className={styles.resourceAdvanced} open={!!memoryError || undefined}><summary>Advanced memory settings</summary><Setting label="Initial memory" detail="Java starts with this amount. Keep it at or below the maximum."><MemoryControl key={`initial-${editorReset}`} valueMib={draft.minimumRamMb} onChange={value => update('minimumRamMb', value)} onValidityChange={setInitialMemoryValid} hostTotalBytes={null} ariaLabel="Initial server memory" minimumMib={512} maximumMib={draft.maximumRamMb} /></Setting></details></>}
-      {category === 'Connectivity' && <ConnectivitySettings server={server} />}
+      {category === 'Connectivity' && <ConnectivitySettings server={server} onHelp={onHelp} />}
     </section>}
     {dirty && <div className={styles.sticky} role="status"><span>{portError ?? motdError ?? memoryError ?? (server.state === 'Running' && draft.motd !== baseline.motd ? 'Unsaved changes · restart required for MOTD' : 'Unsaved server settings')}</span><div className={page.actions}><Button disabled={saving || busyPort} onClick={discard}>Discard</Button><Button variant="primary" disabled={saving || busyPort || Boolean(portError) || Boolean(motdError) || Boolean(memoryError)} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</Button></div></div>}
   </div></div>;
 }
 
-function ConnectivitySettings({ server }: { server: ServerSummary }) {
+function ConnectivitySettings({ server, onHelp }: { server: ServerSummary; onHelp: (id: string) => void }) {
   const connectivity = useAppStore(state => state.snapshot?.connectivity);
   const command = useAppStore(state => state.command);
   const busy = useAppStore(state => state.busy);
@@ -1477,37 +1477,39 @@ function ConnectivitySettings({ server }: { server: ServerSummary }) {
   ];
   const setMode = (mode: ConnectivitySnapshot['mode']) => void command('connectivity.setMode', { serverId: server.id, mode });
   const focusConsent = (id: string) => document.getElementById(id)?.focus();
-  const advanceInternetSetup = async () => {
-    if (connectivity.mode !== 'PortForwarding') {
-      await command('connectivity.setMode', { serverId: server.id, mode: 'PortForwarding' });
-      return;
+  const { router, firewall } = connectivity;
+  const direct = connectivity.mode === 'PortForwarding';
+  const routerProblem = ['Conflict', 'Unavailable', 'Undetermined', 'NeedsAttention'].includes(router.phase);
+  const routerReady = router.enabled && ['Active', 'Inactive'].includes(router.phase) && !router.canRetryCleanup;
+  const firewallReady = firewall.configured;
+  const sharingConfigured = direct && firewallReady && routerReady;
+  const setupBusy = router.busy || firewall.busy || busy.has('servers.start') ||
+    [...busy].some(name => name.startsWith('connectivity.'));
+  const setupAction = () => {
+    const args = { serverId: server.id };
+    if (!direct) return { label: 'Set up Internet access', run: () => setMode('PortForwarding') };
+    if (router.canRetryCleanup)
+      return { label: 'Retry router cleanup', run: () => command('connectivity.router.retry', args) };
+    if (!firewallReady) {
+      if (firewall.consentRequired) return { label: 'Review Windows approval', run: () => focusConsent('firewall-consent') };
+      if (firewall.primaryAction) return { label: 'Continue Windows setup', run: () => command('connectivity.firewall.primary', args) };
+      return { label: 'Firewall help', run: () => onHelp('windows-firewall-needs-attention') };
     }
-    if (!connectivity.firewall.configured) {
-      if (connectivity.firewall.consentRequired) { focusConsent('firewall-consent'); return; }
-      if (connectivity.firewall.primaryAction) { await command('connectivity.firewall.primary', { serverId: server.id }); return; }
+    if (!routerReady) {
+      if (router.consentRequired) return { label: 'Review router approval', run: () => focusConsent('router-consent') };
+      if (router.canCheck) return { label: routerProblem ? 'Retry router check' : 'Continue router setup',
+        run: () => command('connectivity.router.check', args) };
+      return { label: 'Router help', run: () => onHelp('router-port-forwarding-needs-attention') };
     }
-    if (!connectivity.router.enabled) {
-      if (connectivity.router.consentRequired) { focusConsent('router-consent'); return; }
-      if (connectivity.router.canRetryCleanup) { await command('connectivity.router.retry', { serverId: server.id }); return; }
-      if (connectivity.router.canCheck) { await command('connectivity.router.check', { serverId: server.id }); return; }
-    }
-    if (server.state !== 'Running') { await command('servers.start', { serverId: server.id }); return; }
+    if (server.state === 'Stopped' || server.state === 'Crashed')
+      return { label: 'Start server', run: () => command('servers.start', args) };
+    return null;
   };
-  const setupBusy = connectivity.router.busy || connectivity.firewall.busy ||
-    busy.has('connectivity.setMode') || busy.has('connectivity.router.check') || busy.has('connectivity.firewall.primary') ||
-    busy.has('servers.start');
-  const joining = connectionChoice(server);
-  const firewallReady = connectivity.firewall.configured;
-  const sharingConfigured = connectivity.mode === 'PortForwarding' && firewallReady && connectivity.router.enabled;
-  const mainAction = connectivity.mode !== 'PortForwarding' ? 'Set up Internet access'
-    : !connectivity.firewall.configured ? connectivity.firewall.consentRequired ? 'Review Windows approval' : 'Continue Windows setup'
-    : !connectivity.router.enabled ? connectivity.router.consentRequired ? 'Review router approval' : 'Continue router setup'
-    : server.state !== 'Running' ? 'Start server'
-    : null;
+  const mainAction = setupAction();
   const setupSteps = [
     { label: 'Allow through Windows', done: firewallReady, active: !firewallReady && (connectivity.firewall.busy || connectivity.firewall.consentRequired), state: connectivity.firewall.configured ? 'Ready' : connectivity.firewall.busy ? 'In progress' : connectivity.firewall.consentRequired ? 'Approval needed' : 'Not set up' },
-    { label: 'Set up router', done: connectivity.router.enabled, active: connectivity.router.busy || connectivity.router.consentRequired, state: connectivity.router.enabled ? 'Ready' : connectivity.router.busy ? 'In progress' : connectivity.router.consentRequired ? 'Approval needed' : 'Not set up' },
-    { label: 'Keep server running', done: server.state === 'Running', active: server.state === 'Starting', state: server.state === 'Running' ? 'Running' : server.state === 'Starting' ? 'Starting' : 'Server stopped' }
+    { label: 'Set up router', done: routerReady, active: router.busy || router.consentRequired, state: router.busy ? 'In progress' : router.consentRequired ? 'Approval needed' : routerReady ? 'Ready' : routerProblem || router.canRetryCleanup ? router.badge : 'Not set up' },
+    { label: 'Keep server running', done: server.state === 'Running', active: server.state === 'Starting', state: server.state === 'Stopped' ? 'Server stopped' : server.state }
   ];
   return <div className={styles.connectivityPage}>
     <header className={styles.connectivityHeader}><h2>Who can join?</h2></header>
@@ -1517,8 +1519,18 @@ function ConnectivitySettings({ server }: { server: ServerSummary }) {
       <p>{server.connection.bindingApplyUnavailableReason || 'Review and apply this change deliberately. Choosing an audience alone does not change the server listener.'}</p>
       <Button variant="primary" disabled={!server.connection.canApplyBinding || busy.has('connectivity.applyBinding')} onClick={() => setConfirmBinding(true)}>{busy.has('connectivity.applyBinding') ? 'Applying binding…' : server.state === 'Running' ? 'Apply binding and restart' : 'Apply server binding'}</Button>
     </section>}
-    <section className={styles.internetPrompt}><Globe2 size={20} /><div><strong>{sharingConfigured ? 'Internet sharing is configured' : connectivity.mode === 'PortForwarding' ? 'Finish Internet setup' : 'Let friends outside your home join'}</strong><p>ChunkPilot maintains its exact Windows and router configuration when this server starts. A configured route is not a guarantee that every outside network can connect.</p></div>{mainAction ? <Button variant="primary" disabled={setupBusy} onClick={() => void advanceInternetSetup()}>{setupBusy ? 'Working…' : mainAction}</Button> : <StatusBadge tone="success">Configured</StatusBadge>}</section>
+    <section className={styles.internetPrompt}><Globe2 size={20} /><div><strong>{sharingConfigured ? 'Internet sharing is configured' : connectivity.mode === 'PortForwarding' ? 'Finish Internet setup' : 'Let friends outside your home join'}</strong><p>{sharingConfigured ? 'Ask a friend to test the address from another network.' : 'Windows and router changes need your approval. Checking the router alone opens no ports.'}</p></div>{mainAction ? <Button variant="primary" disabled={setupBusy} onClick={() => void mainAction.run()}>{setupBusy ? 'Working…' : mainAction.label}</Button> : <StatusBadge tone="success">Configured</StatusBadge>}</section>
     {connectivity.mode === 'PortForwarding' && <div className={styles.setupStepper} aria-label="Internet setup progress">{setupSteps.map((step, index) => <div key={step.label} data-complete={step.done || undefined} data-active={step.active || undefined}><span>{step.done ? <Check size={12} /> : index + 1}</span><div><strong>{step.label}</strong><small>{step.state}</small></div></div>)}</div>}
+    {direct && (routerProblem || router.upstreamNotice || router.canRetryCleanup) &&
+      <section role="status" className={styles.networkNotice}>
+        <strong>{router.title}</strong>
+        <p>{router.summary}</p>
+        {router.upstreamNotice && <p>{router.upstreamNotice}</p>}
+        <div className={page.actions}>
+          <Button onClick={() => onHelp(router.upstreamNotice ? 'cgnat-or-double-nat' : 'router-port-forwarding-needs-attention')}>Connection options</Button>
+          <Button variant="subtle" onClick={() => onHelp('starlink-and-shared-internet')}>Using Starlink?</Button>
+        </div>
+      </section>}
     <section className={styles.addressSection}><ConnectionSummary server={server} connectivity={connectivity} /></section>
     {connectivity.mode === 'PortForwarding' && <>
       {connectivity.firewall.consentRequired && <div id="firewall-consent" tabIndex={-1} className={styles.inlineConsent}><strong>{connectivity.firewall.consentTitle}</strong><p>{connectivity.firewall.consentMessage}</p><div className={page.actions}><Button onClick={() => void command('connectivity.firewall.cancelConsent', { serverId: server.id })}>Cancel</Button><Button variant="primary" onClick={() => void command('connectivity.firewall.confirm', { serverId: server.id, confirmed: true })}>Continue to Windows approval</Button></div></div>}

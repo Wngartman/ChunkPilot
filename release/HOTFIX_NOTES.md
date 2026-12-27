@@ -1,15 +1,7 @@
-- Refines the dark interface throughout creation, server pages, settings, sharing, and content browsing. Compact layouts keep long names, release choices, player actions, and console controls readable.
-- Separates installed-pack details, runtime requirements, recovery, and a read-only mod inventory. File editing keeps unsaved drafts and ignores late responses after navigation.
-- Uses themed native confirmations with a safe Cancel default, readable update and health labels, consistent backup controls during operations, and console scrolling that stays on older output until Resume is selected.
-- Preserves UTF-8 and UTF-16 configuration encoding, rejects malformed text without altering it, and bounds reads of growing logs.
-- Validates custom memory before Continue, Create, or Save; regional decimals and exact memory amounts no longer silently change the requested allocation.
-- Retains verified-backup status across Agent restarts and updates it when recovery points are deleted or fail verification.
-- Adds a private CurseForge application-service integration without distributing the application key. It passed a small-pack install, update, and rollback, but is not activated in this public build while large-download hosting capacity remains unresolved. Personal-key setup remains available; author restrictions and integrity checks stay enforced.
-- Removes repeated metadata requests within each CurseForge catalog operation and prevents dedicated server archives from appearing as client-pack releases.
-- Finds CurseForge updates for older Minecraft versions even when newer releases fill the first catalog page.
-- Selects Java 25 for calendar-year Minecraft releases, validates managed runtime architecture, and falls back from an unavailable official JRE to its matching JDK. Historical loader selections use exact official checksum metadata.
-- Handles long Windows paths in generated Java argument-file launches, including staged first-start validation and pack updates.
-- Hardens router setup and cleanup across UPnP, PCP, and NAT-PMP. Lost replies remain visible as uncertain state; they never become a false claim that a port is closed or permission to delete another application's mapping.
-- Preserves existing datapacks when an install is rejected, restores prior content after persistence failures, and refuses folder junctions during bounded inventory scans.
-- Removes repeated whole-server storage scans from dashboard refreshes and keeps console, file, and content work bounded.
-- Strengthens release checks for keyless build identity, consumer-package contents, and upgrades from the previous stable installer. Existing worlds and application data remain preserved.
+- Added searchable offline help, local server checks and crash analysis with suggested next steps. When the evidence points to a Java memory limit, review the proposed RAM change before applying it.
+- Updated the dashboard, server pages and setup flow. Advanced details stay out of the way until needed. Settings search, activity filters and compact layouts make common tasks easier to reach.
+- Improved automatic router discovery on networks that filter multicast and on routers with several advertised services. Connection setup now explains failed checks, shows cleanup problems and offers alternatives for shared connections.
+- Scoped router approval to the current server and port. Discovery stays read-only. Switching servers or changing the port clears pending approval.
+- Fixed repeat saves in the file editor, preserved line endings and kept unsaved edits when a file changed on disk.
+- Reduced repeated log and metadata work. Mod diagnostics use loader metadata to distinguish real mod IDs from filenames.
+- CurseForge uses your own approved API key. The optional hosted integration remains disabled in this build.

@@ -177,8 +177,8 @@ function snapshot(servers: ServerSummary[]): WebUiSnapshot {
     revision: 1,
     capturedAt: now,
     agentConnected: true,
-    appVersion: '1.0.1',
-    build: { productVersion: '1.0.1+fixture', releaseTag: 'v1.0.1', gitSha: 'fixture', buildTimestampUtc: '2026-09-15T00:00:00Z', schemaVersion: '6', architecture: 'x64', defaultUi: 'WebUI' },
+    appVersion: '1.0.2',
+    build: { productVersion: '1.0.2+fixture', releaseTag: 'v1.0.2', gitSha: 'fixture', buildTimestampUtc: '2026-12-27T00:00:00Z', schemaVersion: '6', architecture: 'x64', defaultUi: 'WebUI' },
     selectedServerId: selected?.id ?? null,
     workspace: selected ? { serverId: selected.id, state: 'Ready' as const } : null,
     operation: null,
@@ -464,6 +464,14 @@ export class FixtureBridge implements BridgeAdapter {
       this.current.connectivity.addresses.publicVerified = null; this.current.connectivity.addresses.routerReported = null;
       this.current.connectivity.addresses.lastKnownPublic = '198.51.100.14:25565'; this.current.connectivity.addresses.lastKnownPublicAt = '2026-08-13T16:42:00-06:00';
       this.current.connectivity.external = { ...this.current.connectivity.external, phase: 'Stale', title: 'Connection needs a new check', summary: 'The last checked Internet address is now stale.', badge: 'Stale', tone: 'warning', busy: false, canCheck: true, verifiedEndpoint: '', verifiedAt: null };
+    }
+    if (this.current.connectivity && mode === 'connectivity-silent') {
+      this.current.connectivity.mode = 'PortForwarding';
+      this.current.connectivity.firewall.configured = true;
+      Object.assign(this.current.connectivity.router, {
+        phase: 'Undetermined', title: 'Router did not answer', badge: 'No response', tone: 'warning',
+        summary: 'Your router didn’t answer. Try again on your home network or review the manual setup options.'
+      });
     }
     if (this.current.connectivity && mode === 'connectivity-failure') {
       this.current.connectivity.mode = 'PortForwarding'; this.current.connectivity.modeTitle = 'Internet hosting';

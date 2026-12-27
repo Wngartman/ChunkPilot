@@ -190,7 +190,7 @@ public sealed record SsdpDiscoveryResponse(
 public interface ISsdpSearchChannel
 {
     Task<IReadOnlyList<SsdpDiscoveryResponse>> SearchAsync(
-        IPAddress localAddress,
+        RouterLanBinding binding,
         IReadOnlyList<string> searchTargets,
         TimeSpan maximumWait,
         CancellationToken cancellationToken);

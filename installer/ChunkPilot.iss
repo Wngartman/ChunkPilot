@@ -1,9 +1,9 @@
 #define MyAppName "ChunkPilot"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.3.2"
+  #define MyAppVersion "1.3.3"
 #endif
 #ifndef MyReleaseTag
-  #define MyReleaseTag "v1.0.1"
+  #define MyReleaseTag "v1.0.2"
 #endif
 #define MyAppPublisher "ChunkPilot"
 #define MyAppExeName "ChunkPilot.exe"

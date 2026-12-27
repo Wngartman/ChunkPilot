@@ -8,13 +8,15 @@ Create a Minecraft server, bring an existing world, and play with friends. Chunk
 
 ![ChunkPilot dashboard with sample servers](docs/images/dashboard.png)
 
-## Download ChunkPilot 1.0.1
+## Download ChunkPilot 1.0.2
 
-**Recommended: [Windows Installer](https://github.com/Wngartman/ChunkPilot/releases/download/v1.0.1/ChunkPilot-Setup-v1.0.1.exe)**
+[Website and feature tour](https://wngartman.github.io/ChunkPilot/) · [All releases](https://github.com/Wngartman/ChunkPilot/releases)
+
+**Recommended: [Windows Installer](https://github.com/Wngartman/ChunkPilot/releases/download/v1.0.2/ChunkPilot-Setup-v1.0.2.exe)**
 
 The per-user installer includes the required .NET runtime and can install Microsoft WebView2 when it is missing.
 
-**Portable: [Windows x64 ZIP](https://github.com/Wngartman/ChunkPilot/releases/download/v1.0.1/ChunkPilot-Portable-v1.0.1-win-x64.zip)**
+**Portable: [Windows x64 ZIP](https://github.com/Wngartman/ChunkPilot/releases/download/v1.0.2/ChunkPilot-Portable-v1.0.2-win-x64.zip)**
 
 Extract the whole ZIP and run `ChunkPilot.exe`; no installation or developer tools are required.
 
@@ -47,7 +49,7 @@ The binaries are currently unsigned, so Windows SmartScreen may show a warning. 
 | Modpacks | Modrinth and configured CurseForge browsing, exact provider links, `.mrpack`, server-pack ZIP, and generic archive import. |
 | Historical Minecraft | Automatic setup requires an official server artifact, verifiable integrity, compatible Java, and a known managed launcher. Unsupported versions remain unavailable; supported original-file imports are offered separately. |
 
-CurseForge in 1.0.1 uses an optional personal API key, entered through **Settings → Set up CurseForge**
+CurseForge in 1.0.2 uses an optional personal API key, entered through **Settings → Set up CurseForge**
 and protected by Windows. The private application-service integration keeps ChunkPilot's key on the
 backend and requires no key from users. Its small-pack install, restart, backup, restore, update, and
 rollback checks passed, but large-download hosting capacity is not ready. That service is not activated
@@ -84,7 +86,7 @@ modpack still needs substantially more hardware than a small Vanilla server.
 - Automatic router setup supports UPnP, PCP, and NAT-PMP where the router and network allow it. It cannot
   remove CGNAT. Starlink's router does not support port forwarding; direct inbound access needs a
   supported third-party router and a public IP, or an alternative tunnel/private network. See
-  [Starlink's requirements](https://starlink.com/en-ps/support/article/e3e6bb65-2bbc-1c8a-0c42-74b4776a64f8).
+  [Starlink's requirements](https://starlink.com/us/support/article/e3e6bb65-2bbc-1c8a-0c42-74b4776a64f8).
   A router mapping alone is not proof that friends can join.
 - Latest and historical version metadata is broader than the runtime-tested matrix. Missing official
   server artifacts are not rebuilt automatically from unofficial sources.

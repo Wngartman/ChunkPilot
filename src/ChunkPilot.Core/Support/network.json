@@ -141,7 +141,7 @@
     "summary": "The gateway may not offer the requested protocol or may have missed the check.",
     "steps": [
       "Verify LAN access and the active gateway.",
-      "Retry discovery once on your normal network.",
+      "Check whether the router supports UPnP, PCP or NAT-PMP. Retry on your home network without a VPN.",
       "If unsupported, review a single manual TCP mapping to this PC only if your ISP provides inbound access."
     ],
     "warning": "A silent gateway proves neither a closed port nor shared addressing. Avoid DMZ mode.",
@@ -185,10 +185,10 @@
       "Starlink",
       "Shared IPv4"
     ],
-    "summary": "Starlink’s default IPv4 service uses shared addressing. Router capabilities also depend on the hardware.",
+    "summary": "The Starlink router does not support port forwarding. The default shared IPv4 connection also blocks incoming connections.",
     "steps": [
       "Test localhost, then a second device at home.",
-      "Verify your current address policy and router support with Starlink.",
+      "For direct hosting, check that your plan has a public IPv4 address and use a third-party router that supports forwarding.",
       "If inbound access is unavailable, consider a private network shared with your players or hosted service."
     ],
     "warning": "Bypass mode alone does not give you a public IPv4 address.",

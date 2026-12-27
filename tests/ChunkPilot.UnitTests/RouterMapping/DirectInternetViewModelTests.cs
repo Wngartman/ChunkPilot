@@ -334,6 +334,37 @@ public sealed class DirectInternetViewModelTests
         }
     }
 
+    [Fact]
+    public async Task Router_consent_expires_when_the_server_port_or_audience_changes()
+    {
+        var (model, client) = await ReadyAsync();
+        client.State = State(RouterMappingPhase.Supported);
+        await model.CheckDirectInternetCommand.ExecuteAsync(null);
+        Assert.True(model.ShowsDirectInternetConsent);
+        model.SelectedNetworkMode = NetworkMode.PortForwarding;
+        await model.ConfirmDirectInternetCommand.ExecuteAsync(null);
+        Assert.Null(client.LastEnableRequest);
+
+        await model.CheckDirectInternetCommand.ExecuteAsync(null);
+        model.RequestFirewallAccessCommand.Execute(null);
+        var old = model.SelectedServer!;
+        model.SelectedServer = old with { Definition = old.Definition with { Port = 25566 } };
+        Assert.False(model.ShowsDirectInternetConsent);
+        Assert.False(model.ShowsFirewallConsent);
+        await model.ConfirmDirectInternetCommand.ExecuteAsync(null);
+        Assert.Null(client.LastEnableRequest);
+    }
+
+    [Fact]
+    public async Task Mismatched_router_response_does_not_offer_consent()
+    {
+        var (model, client) = await ReadyAsync();
+        client.State = State(RouterMappingPhase.Supported) with { ServerId = Guid.NewGuid() };
+        await model.CheckDirectInternetCommand.ExecuteAsync(null);
+        Assert.False(model.ShowsDirectInternetConsent);
+        Assert.Equal(ServerId, model.RouterMapping.ServerId);
+    }
+
     private static async Task<(MainViewModel Model, RouterFakeClient Client)> ReadyAsync()
     {
         var client = new RouterFakeClient(ServerId);

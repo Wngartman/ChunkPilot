@@ -1,5 +1,15 @@
 # Current ChunkPilot Gate
 
+## 1.0.2 public build
+
+Product 1.0.2 uses Windows installer version 1.3.3 and schema 6. The release workflow checks an
+upgrade from 1.0.1. The [Release runs](https://github.com/Wngartman/ChunkPilot/actions/workflows/release.yml)
+record installer and package results for the exact public commit.
+
+This build uses an optional personal CurseForge key. Router tests use controlled gateways.
+During the local read-only check, the selected home gateway did not reply to PCP, NAT-PMP or UPnP.
+No home router mapping, firewall change or outside-in connection was verified on that network.
+
 ## 1.0.1 candidate gate — September 15, 2026
 
 Branch: `codex/1.0-readiness-20260915`. Tested candidate:

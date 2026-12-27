@@ -369,6 +369,8 @@
 .migrationChanges code { color: var(--cp-text); overflow-wrap: anywhere; }
 .migrationChanges span { color: var(--cp-text-muted); line-height: 1.45; }
 @media (max-width: 1120px) { .deletionSummary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.networkNotice { margin: 14px 16px; padding: 14px 16px; border-left: 3px solid var(--cp-warning); border-radius: var(--cp-radius-md); background: var(--cp-warning-surface); font-size: 13px; }
+.networkNotice p { margin: 6px 0 10px; max-width: 75ch; line-height: 1.5; color: var(--cp-text-secondary); }
 .inlineConsent { margin: 0 16px 14px; padding: 13px; border: 1px solid var(--cp-warning-border); background: var(--cp-warning-surface); }
 .inlineConsent strong { font-size: 12px; }
 .inlineConsent p { margin: 6px 0; color: var(--cp-text-secondary); font-size: 11px; line-height: 1.5; }

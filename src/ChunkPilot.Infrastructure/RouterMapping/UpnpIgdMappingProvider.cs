@@ -36,11 +36,19 @@ namespace ChunkPilot.Infrastructure;
 public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
 {
     /// <summary>Preference order: IGD:2 first, then IGD:1, then the PPP variant.</summary>
-    private static readonly string[] SearchTargets =
+    private static readonly string[] ConnectionTypes =
     [
         "urn:schemas-upnp-org:service:WANIPConnection:2",
         "urn:schemas-upnp-org:service:WANIPConnection:1",
         "urn:schemas-upnp-org:service:WANPPPConnection:1"
+    ];
+
+    // Some IGDs answer device searches but ignore searches for their embedded services.
+    private static readonly string[] SearchTargets =
+    [
+        .. ConnectionTypes,
+        "urn:schemas-upnp-org:device:InternetGatewayDevice:2",
+        "urn:schemas-upnp-org:device:InternetGatewayDevice:1"
     ];
 
     private static readonly XNamespace DeviceNamespace = "urn:schemas-upnp-org:device-1-0";
@@ -69,7 +77,7 @@ public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
         try
         {
             responses = await ssdp
-                .SearchAsync(binding.LocalAddress, SearchTargets, options.SsdpMaximumWait, cancellationToken)
+                .SearchAsync(binding, SearchTargets, options.SsdpMaximumWait, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is System.Net.Sockets.SocketException or IOException)
@@ -82,10 +90,12 @@ public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
         // search are normal, so responses are filtered to the gateway and reduced to one per location.
         var fromGateway = responses
             .Where(response => response.Source.Equals(binding.GatewayAddress))
-            .Where(response => Uri.TryCreate(response.Location, UriKind.Absolute, out _))
+            .Where(response => Uri.TryCreate(response.Location, UriKind.Absolute, out var location) &&
+                               IsGatewayUri(location, binding.GatewayAddress))
             .GroupBy(response => response.Location, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .OrderBy(response => TargetRank(response.SearchTarget))
+            .Take(8)
             .ToArray();
         if (fromGateway.Length == 0)
             return Unsupported(
@@ -94,8 +104,10 @@ public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
                     : RouterMappingFailure.MechanismUnsupported,
                 responses.Count == 0
                     ? "No device answered the SSDP search for an Internet Gateway Device."
-                    : $"{responses.Count} SSDP answer(s) arrived, but none came from the gateway {binding.GatewayAddress}.");
+                    : $"{responses.Count} SSDP answer(s) arrived, but none identified a usable endpoint on the selected gateway.");
 
+        RouterDiscoveryResult? fallback = null;
+        var tried = new HashSet<ConnectionService>();
         foreach (var response in fromGateway)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -103,34 +115,40 @@ public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
                 .ConfigureAwait(false);
             if (description is null)
                 continue;
-            var service = FindConnectionService(description.Value.Document, description.Value.BaseUri);
-            if (service is null)
-                continue;
-
-            var external = await control.InvokeAsync(
-                    service.ControlUrl, service.ServiceType, "GetExternalIPAddress", [], cancellationToken)
-                .ConfigureAwait(false);
-            var externalAddress = external.Success &&
-                                  external.Values.TryGetValue("NewExternalIPAddress", out var value)
-                ? value.Trim()
-                : "";
-            return new RouterDiscoveryResult
+            foreach (var service in FindConnectionServices(description.Value.Document, description.Value.BaseUri))
             {
-                Mechanism = Mechanism,
-                Supported = true,
-                ExternalAddress = externalAddress,
-                ControlUrl = service.ControlUrl.ToString(),
-                ServiceType = service.ServiceType,
-                Detail = $"UPnP {service.ServiceType} answered at {service.ControlUrl}" +
-                         (externalAddress.Length > 0
-                             ? $" and reported external address {externalAddress}."
-                             : external.Success
-                                 ? " but reported no external address."
-                                 : $" and refused GetExternalIPAddress with UPnP error {external.ErrorCode}.")
-            };
+                if (!IsGatewayUri(service.ControlUrl, binding.GatewayAddress) || !tried.Add(service))
+                    continue;
+                cancellationToken.ThrowIfCancellationRequested();
+                // A device can list inactive WAN services first. Only the read-only discovery
+                // action may try alternatives. Never repeat a mapping mutation on another service.
+                var external = await control.InvokeAsync(
+                        service.ControlUrl, service.ServiceType, "GetExternalIPAddress", [], cancellationToken)
+                    .ConfigureAwait(false);
+                if (!external.Success && external.ErrorCode <= 0)
+                    continue;
+
+                var address = external.Success ? Value(external, "NewExternalIPAddress") : "";
+                var usable = IPAddress.TryParse(address, out var ip) && ip.AddressFamily ==
+                    System.Net.Sockets.AddressFamily.InterNetwork && !ip.Equals(IPAddress.Any);
+                var candidate = new RouterDiscoveryResult
+                {
+                    Mechanism = Mechanism,
+                    Supported = true,
+                    ExternalAddress = usable ? address : "",
+                    ControlUrl = service.ControlUrl.AbsoluteUri,
+                    ServiceType = service.ServiceType,
+                    Detail = usable ? $"UPnP {service.ServiceType} reported external address {address}."
+                        : external.Success ? "The router did not report a usable external IPv4 address."
+                        : $"The router refused GetExternalIPAddress with UPnP error {external.ErrorCode}."
+                };
+                if (usable)
+                    return candidate;
+                fallback ??= candidate;
+            }
         }
-        return Unsupported(RouterMappingFailure.MechanismUnsupported,
-            "The gateway answered SSDP but published no readable WAN connection service.");
+        return fallback ?? Unsupported(RouterMappingFailure.MechanismUnsupported,
+            "The gateway answered discovery but no compatible WAN service responded.");
     }
 
     public async Task<ExistingRouterMapping?> QueryAsync(
@@ -141,7 +159,9 @@ public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(discovery);
-        if (!Uri.TryCreate(discovery.ControlUrl, UriKind.Absolute, out var controlUrl))
+        if (!Uri.TryCreate(discovery.ControlUrl, UriKind.Absolute, out var controlUrl) ||
+            !IsGatewayUri(controlUrl, binding.GatewayAddress) ||
+            !ConnectionTypes.Contains(discovery.ServiceType, StringComparer.OrdinalIgnoreCase))
             throw new RouterMappingQueryException(RouterMappingFailure.MechanismUnsupported,
                 "No UPnP control endpoint is known, so the mapping's presence could not be checked.");
         var response = await control.InvokeAsync(controlUrl, discovery.ServiceType,
@@ -189,7 +209,9 @@ public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
         ArgumentNullException.ThrowIfNull(binding);
         ArgumentNullException.ThrowIfNull(discovery);
         ArgumentNullException.ThrowIfNull(request);
-        if (!Uri.TryCreate(discovery.ControlUrl, UriKind.Absolute, out var controlUrl))
+        if (!Uri.TryCreate(discovery.ControlUrl, UriKind.Absolute, out var controlUrl) ||
+            !IsGatewayUri(controlUrl, binding.GatewayAddress) ||
+            !ConnectionTypes.Contains(discovery.ServiceType, StringComparer.OrdinalIgnoreCase))
             return RouterMappingOutcome.Failed(Mechanism, RouterMappingFailure.MechanismUnsupported,
                 "No UPnP control endpoint is known for this gateway.");
 
@@ -244,7 +266,9 @@ public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
     {
         ArgumentNullException.ThrowIfNull(discovery);
         ArgumentNullException.ThrowIfNull(request);
-        if (!Uri.TryCreate(discovery.ControlUrl, UriKind.Absolute, out var controlUrl))
+        if (!Uri.TryCreate(discovery.ControlUrl, UriKind.Absolute, out var controlUrl) ||
+            !IsGatewayUri(controlUrl, binding.GatewayAddress) ||
+            !ConnectionTypes.Contains(discovery.ServiceType, StringComparer.OrdinalIgnoreCase))
             return RouterMappingOutcome.Failed(Mechanism, RouterMappingFailure.RemovalFailed,
                 "No UPnP control endpoint is known for this gateway, so the mapping could not be removed.");
 
@@ -334,7 +358,11 @@ public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
         }
     }
 
-    private static ConnectionService? FindConnectionService(XDocument document, Uri descriptionUrl)
+    private static bool IsGatewayUri(Uri uri, IPAddress gateway) =>
+        uri.Scheme is "http" or "https" && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 &&
+        uri.Port > 0 && IPAddress.TryParse(uri.Host, out var address) && address.Equals(gateway);
+
+    private static IEnumerable<ConnectionService> FindConnectionServices(XDocument document, Uri descriptionUrl)
     {
         // URLBase is deprecated but still emitted; when absent the description URL is the base, which
         // the UPnP Device Architecture states is the preferred behaviour.
@@ -344,7 +372,7 @@ public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
             ? parsedBase
             : descriptionUrl;
 
-        foreach (var target in SearchTargets)
+        foreach (var target in ConnectionTypes)
         {
             foreach (var service in document.Descendants(DeviceNamespace + "service"))
             {
@@ -354,10 +382,9 @@ public sealed class UpnpIgdMappingProvider : IRouterMappingProvider
                 var controlPath = service.Element(DeviceNamespace + "controlURL")?.Value?.Trim() ?? "";
                 if (controlPath.Length == 0 || !Uri.TryCreate(baseUri, controlPath, out var controlUrl))
                     continue;
-                return new ConnectionService(serviceType, controlUrl);
+                yield return new ConnectionService(serviceType, controlUrl);
             }
         }
-        return null;
     }
 
     private static int TargetRank(string searchTarget)

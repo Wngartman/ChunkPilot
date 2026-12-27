@@ -118,8 +118,12 @@ public sealed partial class MainViewModel
         if (SelectedServer is null)
             return;
         ShowsFirewallConsent = false;
-        FirewallAccess = await client.SendAsync<WindowsFirewallState>(
-            "CheckFirewallAccess", new ServerIdRequest(SelectedServer.Definition.Id)).ConfigureAwait(true);
+        var serverId = SelectedServer.Definition.Id;
+        var state = await client.SendAsync<WindowsFirewallState>(
+            "CheckFirewallAccess", new ServerIdRequest(serverId)).ConfigureAwait(true);
+        if (SelectedServer?.Definition.Id != serverId || state.ServerId != serverId)
+            return;
+        FirewallAccess = state;
         StatusMessage = FirewallTitle;
     }
 
@@ -242,7 +246,8 @@ public sealed partial class MainViewModel
                 Session = uiSession,
                 ConnectivityOperation = PublicConnectivityOperation.PrepareFirewallAccess
             }).ConfigureAwait(true);
-        FirewallAccess = ticket.State;
+        if (SelectedServer?.Definition.Id == serverId)
+            FirewallAccess = ticket.State;
         if (!ticket.Ready)
         {
             StatusMessage = ticket.Detail;
@@ -260,7 +265,7 @@ public sealed partial class MainViewModel
             outcome = FirewallElevationOutcome.CancelledByUser();
         }
 
-        FirewallAccess = await client.SendAsync<WindowsFirewallState>(
+        var completed = await client.SendAsync<WindowsFirewallState>(
             "CompleteFirewallAccess",
             new CompleteFirewallAccessRequest(serverId, ticket.OperationId, outcome.Cancelled,
                 outcome.Ran ? outcome.ExitCode : (int)FirewallHelperExitCode.UnexpectedFailure,
@@ -269,6 +274,9 @@ public sealed partial class MainViewModel
                 Session = uiSession,
                 ConnectivityOperation = PublicConnectivityOperation.CompleteFirewallAccess
             }).ConfigureAwait(true);
+        if (SelectedServer?.Definition.Id != serverId || completed.ServerId != serverId)
+            return;
+        FirewallAccess = completed;
         StatusMessage = outcome.Cancelled ? "Administrator approval was cancelled; nothing changed." : FirewallTitle;
     }
 

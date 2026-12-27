@@ -1187,8 +1187,9 @@ public partial class WebUiWindow : Window
                 break;
             case "connectivity.firewall.confirm":
                 Select(parameters);
-                if (!RequiredBool(parameters, "confirmed"))
-                    throw new ArgumentException("Windows Firewall access requires deliberate confirmation.");
+                if (!RequiredBool(parameters, "confirmed") || !viewModel.ShowsFirewallConsent ||
+                    viewModel.FirewallAccess.ServerId != viewModel.SelectedServer?.Definition.Id)
+                    throw new ArgumentException("Review Windows Firewall access for this server again.");
                 await viewModel.ConfirmFirewallAccessCommand.ExecuteAsync(null).ConfigureAwait(true);
                 break;
             case "connectivity.firewall.cancelConsent":
