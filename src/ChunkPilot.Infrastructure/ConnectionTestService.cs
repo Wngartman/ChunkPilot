@@ -26,8 +26,10 @@ public sealed class ConnectionTestService
     {
         var processRunning = server.State == ServerState.Running;
         var listening = await CanConnectAsync("127.0.0.1", server.Definition.Port, cancellationToken).ConfigureAwait(false);
-        var status = listening
-            ? await minecraftStatus.QueryAsync("127.0.0.1", server.Definition.Port, cancellationToken).ConfigureAwait(false)
+        var hasStatus = HistoricalServerProfiles.ForClient(server.Definition.MinecraftVersion) is not { SupportsStatus: false };
+        var status = listening && hasStatus
+            ? await minecraftStatus.QueryDetailedAsync("127.0.0.1", server.Definition.Port,
+                server.Definition.MinecraftVersion, cancellationToken).ConfigureAwait(false)
             : null;
         var configuredHost = server.Definition.UserConfiguredHostname.Trim();
         var publicAddress = configuredHost.Length > 0 ? $"{configuredHost}:{server.Definition.Port}" : "";
@@ -35,6 +37,7 @@ public sealed class ConnectionTestService
         if (includeExternalProbe)
         {
             external = !processRunning ? "Server not running" :
+                !hasStatus ? "Unavailable for this historical protocol" :
                 publicAddress.Length == 0 ? "Test unavailable: configure a public hostname or address first." :
                 await ProbeExternalAsync(publicAddress, cancellationToken).ConfigureAwait(false);
         }
@@ -42,6 +45,7 @@ public sealed class ConnectionTestService
             ? "An external Minecraft status service successfully contacted the configured public address."
             : !processRunning ? "Start the server before testing connectivity." :
               !listening ? "The server process is not listening locally yet." :
+              !hasStatus ? "The local port is open. This version predates server-list checks. Try joining with a compatible client." :
               status is null ? "The port accepts TCP locally, but the Minecraft status handshake did not respond." :
               includeExternalProbe
                   ? "Local checks passed. External failure may mean port forwarding, firewall, CGNAT, an incorrect address, ISP filtering, or startup delay."
@@ -50,7 +54,7 @@ public sealed class ConnectionTestService
         {
             ProcessRunning = processRunning ? FindingSeverity.Pass : FindingSeverity.Warning,
             PortListening = listening ? FindingSeverity.Pass : FindingSeverity.Warning,
-            MinecraftResponds = status is not null ? FindingSeverity.Pass : FindingSeverity.Warning,
+            MinecraftResponds = !hasStatus ? FindingSeverity.Unavailable : status is not null ? FindingSeverity.Pass : FindingSeverity.Warning,
             FirewallAssessment = FindingSeverity.Unavailable,
             LocalAddress = $"localhost:{server.Definition.Port}",
             LanAddress = string.IsNullOrWhiteSpace(lanAddress) ? "" : $"{lanAddress}:{server.Definition.Port}",

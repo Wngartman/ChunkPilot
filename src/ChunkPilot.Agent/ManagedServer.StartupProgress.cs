@@ -81,7 +81,7 @@ public sealed partial class ManagedServer
         {
             // The existing process monitor completes this promise on exit. No new poller or process
             // is created, and an Agent lifetime cancellation releases this wait.
-            await attemptReadiness.Task.WaitAsync(lifetime.Token).ConfigureAwait(false);
+            if (!await attemptReadiness.Task.WaitAsync(lifetime.Token).ConfigureAwait(false)) return;
             await operationGate.WaitAsync(lifetime.Token).ConfigureAwait(false);
             try
             {

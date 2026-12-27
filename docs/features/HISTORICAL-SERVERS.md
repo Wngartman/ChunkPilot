@@ -16,6 +16,8 @@ The current [Mojang inventory](https://piston-meta.mojang.com/mc/game/version_ma
 - Seven later Alpha servers and 21 Beta servers before Beta 1.8 answered an initial handshake.
 - Beta 1.8, Beta 1.8.1 and seven releases through 1.2.5 returned a legacy server-list status.
 
+The managed launch check exposed intermittent world generation failures on Alpha servers 0.1.0 and 0.1.3. A failed server can keep running after a Java class-cast error. ChunkPilot reports the startup failure and keeps the world in place. Stop the process before trying a separate new world. Server 0.1.0 only saves during shutdown. Later builds confirm an explicit save in the console.
+
 These checks do not certify sign-in, gameplay, every client alias, or Internet hosting. A recognized file for a different profile is rejected. A modified or unknown build remains unverified. Only use files from a source you trust.
 
 ## Exact legacy results

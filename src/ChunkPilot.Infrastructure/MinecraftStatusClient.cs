@@ -26,6 +26,10 @@ public sealed class MinecraftStatusClient
         string? minecraftVersion,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        // These protocols predate the server list. A status ping generates a protocol error on every poll.
+        if (minecraftVersion is not null && HistoricalServerProfiles.ForClient(minecraftVersion) is { SupportsStatus: false })
+            return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
         try

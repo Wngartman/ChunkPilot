@@ -9,6 +9,19 @@ namespace ChunkPilot.UnitTests;
 
 public sealed class MinecraftStatusClientTests
 {
+    [Theory]
+    [InlineData("a1.0.15")]
+    [InlineData("a1.2.6")]
+    [InlineData("b1.7.3")]
+    public async Task Pre_list_servers_receive_no_status_packets(string version)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var client = new MinecraftStatusClient();
+        Assert.Null(await client.QueryDetailedAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, version));
+        Assert.False(listener.Pending());
+    }
+
     [Fact(Timeout = 10_000)]
     public async Task Accepted_status_socket_that_never_replies_has_a_complete_query_deadline()
     {

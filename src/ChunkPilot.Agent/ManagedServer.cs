@@ -421,7 +421,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 : LifecycleIntentKind.SafeRestart;
             Interlocked.Increment(ref lifecycleGeneration);
             lifecycle.TransitionTo(ServerState.Restarting);
-            var save = await SaveCoreAsync(transitionState: false, cancellationToken).ConfigureAwait(false);
+            var save = await PrepareForGracefulStopAsync(transitionState: false, cancellationToken).ConfigureAwait(false);
             if (!save.Success)
             {
                 UpdateStartupProgress(progressAttempt.Value, ServerStartupStage.Failed, save.Message);
@@ -430,7 +430,9 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 return save;
             }
             UpdateStartupProgress(progressAttempt.Value, ServerStartupStage.RestartStopping,
-                "Save was confirmed. Waiting for the owned server to stop.");
+                GameServerRuntimeProfiles.SavesOnStopOnly(Definition)
+                    ? "Waiting for the Alpha server to save and stop."
+                    : "Save was confirmed. Waiting for the owned server to stop.");
             var stop = await StopCoreAsync(saveFirst: false, cancellationToken).ConfigureAwait(false);
             if (!stop.Success)
             {
@@ -906,7 +908,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 lastIntent = LifecycleIntentKind.SafeRestart;
                 Interlocked.Increment(ref lifecycleGeneration);
                 lifecycle.TransitionTo(ServerState.Restarting);
-                var save = await SaveCoreAsync(transitionState: false, cancellationToken).ConfigureAwait(false);
+                var save = await PrepareForGracefulStopAsync(transitionState: false, cancellationToken).ConfigureAwait(false);
                 if (!save.Success)
                 {
                     SafeTransition(ServerState.Running);
@@ -1425,8 +1427,13 @@ public sealed partial class ManagedServer : IAsyncDisposable
 
         try
         {
-            await attemptReadiness.Task.WaitAsync(TimeSpan.FromSeconds(Math.Max(5, Definition.StartupTimeoutSeconds)), cancellationToken)
-                .ConfigureAwait(false);
+            if (!await attemptReadiness.Task.WaitAsync(TimeSpan.FromSeconds(Math.Max(5, Definition.StartupTimeoutSeconds)), cancellationToken)
+                    .ConfigureAwait(false))
+            {
+                // Early Alpha keeps the console alive after world generation fails.
+                SafeTransition(ServerState.Unresponsive);
+                return OperationResult.Fail(LastStartupFailure());
+            }
             lifecycle.TransitionTo(ServerState.Running);
             hasStartedSuccessfully = true;
             lastStartReachedReadiness = true;
@@ -1460,8 +1467,15 @@ public sealed partial class ManagedServer : IAsyncDisposable
         }
     }
 
+    private Task<OperationResult> PrepareForGracefulStopAsync(bool transitionState, CancellationToken cancellationToken) =>
+        GameServerRuntimeProfiles.SavesOnStopOnly(Definition)
+            ? Task.FromResult(OperationResult.Ok("Alpha 0.1.0 saves during shutdown."))
+            : SaveCoreAsync(transitionState, cancellationToken);
+
     private async Task<OperationResult> SaveCoreAsync(bool transitionState, CancellationToken cancellationToken)
     {
+        if (GameServerRuntimeProfiles.SavesOnStopOnly(Definition))
+            return OperationResult.Fail("This Alpha server saves only at shutdown. Stop the server before making a backup.");
         if (transitionState)
             lifecycle.TransitionTo(ServerState.Saving);
         saveConfirmation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1531,7 +1545,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
     {
         if (saveFirst && State is ServerState.Running or ServerState.Restarting)
         {
-            var save = await SaveCoreAsync(transitionState: State == ServerState.Running, cancellationToken).ConfigureAwait(false);
+            var save = await PrepareForGracefulStopAsync(transitionState: State == ServerState.Running, cancellationToken).ConfigureAwait(false);
             if (!save.Success)
                 return OperationResult.Fail($"Safe stop was cancelled because save was not confirmed: {save.Message}");
         }
@@ -1692,6 +1706,11 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 batch.AppendLine($"{now:O} [{streamName}] {line}");
                 if (batch.Length >= 16 * 1024)
                     await FlushLogAsync().ConfigureAwait(false);
+                if (!attemptReadiness.Task.IsCompleted && GameServerRuntimeProfiles.IsAlphaWorldFailure(Definition, line))
+                {
+                    RecordStartupFailure("Alpha failed during startup. Stop the server and keep this world separate. Try a fresh world or restore a compatible backup.", 350);
+                    attemptReadiness.TrySetResult(false);
+                }
                 if (Regex.IsMatch(line, Definition.ReadinessPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                     attemptReadiness.TrySetResult(true);
                 if (GameServerRuntimeProfiles.IsSaveConfirmation(Definition, line))

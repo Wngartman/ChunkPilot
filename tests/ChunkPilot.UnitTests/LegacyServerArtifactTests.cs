@@ -175,6 +175,26 @@ public sealed class LegacyServerArtifactTests : IDisposable
         Assert.False(MinecraftLaunchProfileResolver.Resolve(id, MinecraftReleaseKind.Alpha, null).IsResolved);
     }
 
+    [Fact]
+    public void Historical_save_completion_requires_console_evidence_and_preserves_custom_commands()
+    {
+        var alpha = new ServerDefinition { MinecraftVersion = "a1.2.6", Ecosystem = ServerEcosystem.Vanilla };
+        Assert.True(GameServerRuntimeProfiles.IsSaveConfirmation(alpha, "2026-12-27 06:51:21 [INFO] CONSOLE: Save complete."));
+        Assert.False(GameServerRuntimeProfiles.IsSaveConfirmation(alpha, "[INFO] <Player> CONSOLE: Save complete."));
+        Assert.False(GameServerRuntimeProfiles.IsSaveConfirmation(alpha, "[INFO] CONSOLE: Forcing save.."));
+        Assert.False(GameServerRuntimeProfiles.SavesOnStopOnly(alpha));
+        var first = alpha with { MinecraftVersion = "a1.0.15" };
+        Assert.True(GameServerRuntimeProfiles.SavesOnStopOnly(first));
+        const string generationFailure = "java.lang.ClassCastException: cw cannot be cast to cl";
+        Assert.True(GameServerRuntimeProfiles.IsAlphaWorldFailure(first, generationFailure));
+        Assert.False(GameServerRuntimeProfiles.IsAlphaWorldFailure(first, "<Player> " + generationFailure));
+        Assert.True(GameServerRuntimeProfiles.IsAlphaWorldFailure(first with { MinecraftVersion = "a1.0.16" },
+            "java.lang.ClassCastException: j cannot be cast to cp"));
+        Assert.False(GameServerRuntimeProfiles.IsAlphaWorldFailure(first with { MinecraftVersion = "1.20.1" }, generationFailure));
+        Assert.False(GameServerRuntimeProfiles.SavesOnStopOnly(first with { SaveCommand = "custom" }));
+        Assert.False(GameServerRuntimeProfiles.SavesOnStopOnly(first with { Ecosystem = ServerEcosystem.Custom }));
+    }
+
     private string CreateJar(string fileName, bool serverClass)
     {
         var path = Path.Combine(root, fileName);
