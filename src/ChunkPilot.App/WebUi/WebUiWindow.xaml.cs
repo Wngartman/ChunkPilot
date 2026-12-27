@@ -2273,9 +2273,8 @@ public partial class WebUiWindow : Window
             ?? throw new ArgumentException("Choose an exact Minecraft version before selecting server files.");
         if (version.HasServerDownload)
             throw new ArgumentException("This version already has an official Mojang server download; user-supplied files are not needed.");
-        if (version.RequiredJavaMajor is null || !version.LaunchProfile.IsResolved)
-            throw new ArgumentException(
-                "ChunkPilot has not established a safe Java and launch profile for this historical version.");
+        if (!version.AcceptsHistoricalJar)
+            throw new ArgumentException("This version has no managed historical server profile.");
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = $"Choose your Minecraft {version.VersionId} dedicated-server JAR",
@@ -2334,6 +2333,8 @@ public partial class WebUiWindow : Window
                 supportReason = option.SupportReason,
                 selectable = option.IsSelectable,
                 hasServerArtifact = option.HasServerDownload,
+                historicalServerId = option.AcceptsHistoricalJar
+                    ? HistoricalServerProfiles.ForClient(option.VersionId)?.ServerId : null,
                 artifactSize = option.ServerSizeBytes,
                 hasIntegrityMetadata = !string.IsNullOrWhiteSpace(option.ServerSha1) && option.ServerSizeBytes is > 0,
                 launchProfile = new
@@ -2676,8 +2677,8 @@ public partial class WebUiWindow : Window
         UserSuppliedServerArtifact? suppliedArtifact = null;
         if (!string.IsNullOrWhiteSpace(legacyToken))
         {
-            if (version.HasServerDownload)
-                throw new ArgumentException("The selected version uses its official Mojang server artifact.");
+            if (!version.AcceptsHistoricalJar || parameters["experimentalAccepted"]?.GetValue<bool>() is not true)
+                throw new ArgumentException("Review and acknowledge this historical server before creation.");
             suppliedArtifact = await legacyArtifactTokens.ConsumeAsync(
                 version.VersionId, legacyToken, cancellationToken).ConfigureAwait(true);
         }

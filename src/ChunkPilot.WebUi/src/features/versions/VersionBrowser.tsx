@@ -56,7 +56,13 @@ export function VersionBrowser({ catalog, value, onChange, readonly = false, com
     : filtered.map((_, index) => ({ index, start: index * 56, size: 56, end: (index + 1) * 56, key: index, lane: 0 }));
   return <div className={styles.browser} data-compact={compact || undefined}>
     <div className={styles.tools}>
-      <SearchInput value={search} onChange={event => measure('search', () => setSearch(event.target.value))} placeholder="Search all official versions" aria-label="Search Minecraft versions" />
+      <SearchInput value={search} onChange={event => measure('search', () => {
+        const query = event.target.value;
+        setSearch(query);
+        if (query.trim() && catalog.versions.some(version =>
+          !versionMatchesFilter(version, filter) && version.id.toLowerCase() === query.trim().toLowerCase()))
+          setFilter('all');
+      })} placeholder="Search all official versions" aria-label="Search Minecraft versions" />
       <div className={styles.filters} role="group" aria-label="Version category">{filters.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id} data-selected={filter === item.id || undefined} onClick={() => measure('filter', () => setFilter(item.id))}>{item.id === 'stable' && catalog.platform === 'Paper' ? 'All stable' : item.label}</button>)}</div>
     </div>
     <div className={styles.catalogMeta} role="status">
@@ -67,7 +73,7 @@ export function VersionBrowser({ catalog, value, onChange, readonly = false, com
     <div className={styles.grid}>
       <div ref={scroller} className={styles.list} role="listbox" aria-label="Minecraft versions" aria-activedescendant={selected ? versionDomId(selected.id) : undefined}>
         <div className={styles.virtualSpace} style={{ height: virtual.getTotalSize() }}>
-          {rows.map(row => { const version = filtered[row.index]; const active = version.id === value; const inspected = version.id === activeId; const canSelect = version.selectable || allowUnavailableSelection?.(version) === true; return <button
+          {rows.map(row => { const version = filtered[row.index]; const active = version.id === value; const inspected = version.id === activeId; const importable = allowUnavailableSelection?.(version) === true; const canSelect = version.selectable || importable; return <button
             type="button"
             id={versionDomId(version.id)}
             role="option"
@@ -77,7 +83,7 @@ export function VersionBrowser({ catalog, value, onChange, readonly = false, com
             data-selected={active || undefined}
             data-inspected={inspected && !active || undefined}
             data-unavailable={!canSelect || undefined}
-            title={!version.selectable ? `${version.id}: ${version.supportReason}` : undefined}
+            title={!canSelect ? `${version.id}: ${version.supportReason}` : undefined}
             style={{ transform: `translateY(${row.start}px)`, height: row.size }}
             onClick={() => measure('selection', () => { setInspectionId(version.id); if (!readonly && canSelect) onChange?.(version); })}
             onKeyDown={event => {
@@ -90,12 +96,12 @@ export function VersionBrowser({ catalog, value, onChange, readonly = false, com
           >
             <span className={styles.rowIcon}>{active ? <Check size={14} /> : <Server size={14} />}</span>
             <span className={styles.rowText}><strong>{version.id}</strong><small>{releaseKindLabel(version.releaseKind)} · {version.javaMajor ? `Java ${version.javaMajor}` : 'Java unknown'}</small></span>
-            <StatusBadge tone={supportTone(version.support)}>{version.support}</StatusBadge>
+            <StatusBadge tone={importable ? 'info' : supportTone(version.support)}>{importable ? 'Bring JAR' : version.support}</StatusBadge>
           </button>; })}
         </div>
         {!filtered.length && <div className={styles.noResults}><strong>No matching version</strong><span>Try a different search or category.</span></div>}
       </div>
-      <VersionDetails version={selected} />
+      <VersionDetails version={selected} importable={!!selected && allowUnavailableSelection?.(selected)} />
     </div>
     {profile && <output className={styles.profileOutput} aria-label="Version interaction timing">{profileResult || 'No version interaction measured'}</output>}
   </div>;
@@ -103,11 +109,11 @@ export function VersionBrowser({ catalog, value, onChange, readonly = false, com
 
 function versionDomId(id: string): string { return `version-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`; }
 
-export function VersionDetails({ version }: { version: MinecraftVersionOption | null }) {
+export function VersionDetails({ version, importable }: { version: MinecraftVersionOption | null; importable?: boolean }) {
   if (!version) return <aside className={styles.details}><div className={styles.detailEmpty}><Server size={22} /><strong>Choose a Minecraft version</strong><p>Select a version to check compatibility.</p></div></aside>;
   return <aside className={styles.details} aria-label={`Minecraft ${version.id} details`}>
-    <header><div><span>{releaseKindLabel(version.releaseKind)}</span><h3>Minecraft {version.id}</h3></div><StatusBadge tone={supportTone(version.support)}>{version.support}</StatusBadge></header>
-    <p className={styles.reason}>{version.supportReason}</p>
+    <header><div><span>{releaseKindLabel(version.releaseKind)}</span><h3>Minecraft {version.id}</h3></div><StatusBadge tone={importable ? 'info' : supportTone(version.support)}>{importable ? 'Bring JAR' : version.support}</StatusBadge></header>
+    <p className={styles.reason}>{importable ? `Use your own server ${version.historicalServerId ?? version.id} JAR for this version.` : version.supportReason}</p>
     <dl>
       <div><dt>Released</dt><dd>{version.releaseTime ? new Date(version.releaseTime).toLocaleDateString() : 'Unavailable'}</dd></div>
       <div><dt>Java</dt><dd>{version.javaMajor ? `Java ${version.javaMajor}` : 'Unknown'}{version.javaSource === 'ChunkPilotPolicy' ? ' · compatibility rule' : version.javaSource === 'OfficialMetadata' ? ' · official metadata' : ''}</dd></div>

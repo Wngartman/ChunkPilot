@@ -79,6 +79,7 @@ const fixtureCatalogVersions = [
   catalogVersion('1.21.9-rc1', 'ReleaseCandidate', 'Experimental', 21),
   {
     ...catalogVersion('b1.8.1', 'Beta', 'Unavailable', 8, false),
+    historicalServerId: 'b1.8.1',
     javaSource: 'ChunkPilotPolicy',
     supportReason: 'Mojang no longer publishes an official dedicated-server artifact for this version. A reviewed user-owned server JAR is required.',
     launchProfile: { kind: 'LegacyNogui', arguments: 'nogui', requiresEulaFile: true, evidence: 'Curated exact historical launch profile.' },

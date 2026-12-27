@@ -862,6 +862,8 @@ public sealed class ManagedServerInstaller
                 throw new InvalidDataException("Managed local packages must be a ZIP or server JAR.");
             var target = Path.Combine(stagingPath, "server.jar");
             File.Copy(localSource, target, overwrite: false);
+            // Verify the staged bytes too. A selected file can be replaced after the source check.
+            VerifyHash(target, request.ExpectedSha1, request.ExpectedSha256, request.ExpectedSha512);
             return new StagedPayload("server.jar", request.MinecraftVersion, request.Build,
                 request.SourceType == InstallSourceType.LocalServerJar
                     ? "user-supplied:" + request.ExpectedSha256

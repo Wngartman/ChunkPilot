@@ -252,8 +252,12 @@ public sealed class VanillaVersionCatalogTests : IDisposable
             Assert.Single(catalog.Options, option => option.VersionId == "9.9.9").SupportTier);
         Assert.Equal(MinecraftVersionSupportTier.Experimental,
             Assert.Single(catalog.Options, option => option.VersionId == "9.9.9-pre1").SupportTier);
-        Assert.Equal(MinecraftVersionSupportTier.Unavailable,
-            Assert.Single(catalog.Options, option => option.VersionId == "b1.7.3").SupportTier);
+        var beta = Assert.Single(catalog.Options, option => option.VersionId == "b1.7.3");
+        Assert.Equal(MinecraftVersionSupportTier.Unavailable, beta.SupportTier);
+        Assert.True(beta.AcceptsHistoricalJar);
+        Assert.False(beta.IsSelectable);
+        // The fallback fixture returns a different release for this ID. Never offer its server.
+        Assert.False(Assert.Single(catalog.Options, option => option.VersionId == "a1.0.0").HasServerDownload);
         Assert.Equal(MinecraftVersionSupportTier.Unavailable,
             Assert.Single(catalog.Options, option => option.VersionId == "a1.0.0").SupportTier);
         Assert.Equal(MinecraftVersionCertificationLevel.MetadataValidated,
@@ -603,6 +607,9 @@ public sealed class VanillaVersionCatalogTests : IDisposable
             return brokenVersionMetadata
                 ? Json("{ this is not json")
                 : new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        if (url.EndsWith("b1.7.3.json", StringComparison.Ordinal))
+            return Json("""{"id":"b1.7.3","type":"old_beta","downloads":{"client":{"size":1}}}""");
 
         if (url.EndsWith("client-only.json", StringComparison.Ordinal))
             return Json("""

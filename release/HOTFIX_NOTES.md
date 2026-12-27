@@ -1,3 +1,4 @@
+- Added guided server JAR imports for 21 multiplayer Alpha clients, 26 Beta clients and early releases. Search by exact version and check the server label before choosing a file. Historical player sign-in remains unverified.
 - Added searchable offline help, local server checks and crash analysis with suggested next steps. When the evidence points to a Java memory limit, review the proposed RAM change before applying it.
 - Updated the dashboard, server pages and setup flow. Advanced details stay out of the way until needed. Settings search, activity filters and compact layouts make common tasks easier to reach.
 - Improved automatic router discovery on networks that filter multicast and on routers with several advertised services. Connection setup now explains failed checks, shows cleanup problems and offers alternatives for shared connections.

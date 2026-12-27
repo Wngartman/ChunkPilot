@@ -47,7 +47,7 @@ The binaries are currently unsigned, so Windows SmartScreen may show a warning. 
 | Fabric and Quilt | Official loader metadata and managed installation for supported versions. |
 | Forge and NeoForge | Official loader metadata, exact installer verification, and managed installation for supported versions. |
 | Modpacks | Modrinth and configured CurseForge browsing, exact provider links, `.mrpack`, server-pack ZIP, and generic archive import. |
-| Historical Minecraft | Automatic setup requires an official server artifact, verifiable integrity, compatible Java, and a known managed launcher. Unsupported versions remain unavailable; supported original-file imports are offered separately. |
+| Historical Minecraft | Automatic setup requires an official server artifact, verifiable integrity, compatible Java, and a known managed launcher. [Historical setup](docs/features/HISTORICAL-SERVERS.md) also accepts original server JARs for multiplayer Alpha, Beta and early releases. Player sign-in on old versions is unverified. |
 
 CurseForge in 1.0.2 uses an optional personal API key, entered through **Settings → Set up CurseForge**
 and protected by Windows. The private application-service integration keeps ChunkPilot's key on the

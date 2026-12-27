@@ -137,6 +137,44 @@ public sealed class LegacyServerArtifactTests : IDisposable
             StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("a1.0.15", "a0.1.0", false, "Done! For help")]
+    [InlineData("a1.2.6", "a0.2.8", false, "Done! For help")]
+    [InlineData("b1.2_02", "b1.2_01", false, "Done! For help")]
+    [InlineData("b1.7.3", "b1.7.3", false, "Done (")]
+    [InlineData("b1.8.1", "b1.8.1", true, "Done (")]
+    [InlineData("1.0", "1.0.0", true, "Done (")]
+    [InlineData("1.2.4", "1.2.4", true, "Done (")]
+    public void Historical_import_requires_a_matched_client_and_managed_profile(
+        string id, string serverId, bool status, string ready)
+    {
+        var kind = id[0] == 'b' ? MinecraftReleaseKind.Beta :
+            id[0] == 'a' ? MinecraftReleaseKind.Alpha : MinecraftReleaseKind.Release;
+        var profile = MinecraftLaunchProfileResolver.Resolve(id, kind, null);
+        var option = new VanillaVersionOption { VersionId = id, RequiredJavaMajor = JavaRuntimePolicy.TryRequiredMajorForMinecraft(id),
+            LaunchProfile = profile };
+        Assert.True(option.AcceptsHistoricalJar);
+        Assert.False((option with { HasServerDownload = true }).AcceptsHistoricalJar);
+        Assert.False((option with { RequiredJavaMajor = 21 }).AcceptsHistoricalJar);
+        Assert.Equal(ready, profile.ReadinessPattern);
+        Assert.Equal(status, profile.Capabilities.StatusQuery);
+        var mapping = Assert.IsType<HistoricalServerProfile>(HistoricalServerProfiles.ForClient(id));
+        Assert.Equal(serverId, mapping.ServerId);
+        Assert.Same(mapping, HistoricalServerProfiles.ForHash(mapping.Sha256));
+    }
+
+    [Theory]
+    [InlineData("a1.0.14")]
+    [InlineData("a1.2.60")]
+    [InlineData("b1.7.30")]
+    [InlineData("rd-132211")]
+    [InlineData("c0.30_01c")]
+    public void Unknown_or_earlier_clients_never_inherit_an_smp_profile(string id)
+    {
+        Assert.Null(HistoricalServerProfiles.ForClient(id));
+        Assert.False(MinecraftLaunchProfileResolver.Resolve(id, MinecraftReleaseKind.Alpha, null).IsResolved);
+    }
+
     private string CreateJar(string fileName, bool serverClass)
     {
         var path = Path.Combine(root, fileName);

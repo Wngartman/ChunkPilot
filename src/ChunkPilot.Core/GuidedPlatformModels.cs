@@ -793,8 +793,7 @@ public static class JavaRuntimePolicy
     /// </summary>
     public static int? TryRequiredMajorForMinecraft(string version)
     {
-        if (version.Equals("b1.8", StringComparison.OrdinalIgnoreCase) ||
-            version.Equals("b1.8.1", StringComparison.OrdinalIgnoreCase))
+        if (HistoricalServerProfiles.ForClient(version) is not null)
             return 8;
         if (!Version.TryParse(NormalizeMinecraftVersion(version), out var parsed))
             return null;

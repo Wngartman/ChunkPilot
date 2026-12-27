@@ -107,7 +107,7 @@ public sealed class PublicDistributionContractTests
         Assert.Contains("gh run watch $runId", source, StringComparison.Ordinal);
         Assert.Contains("build-manifest.json", source, StringComparison.Ordinal);
         Assert.Contains($"-Version {sourceVersion}", docs, StringComparison.Ordinal);
-        Assert.Contains("-PreviousRelease v1.0.0", docs, StringComparison.Ordinal);
+        Assert.Contains("-PreviousRelease v1.0.1", docs, StringComparison.Ordinal);
         Assert.Contains("without changing that stable release's", docs, StringComparison.Ordinal);
         Assert.Contains("notes, tag or assets.", docs, StringComparison.Ordinal);
         Assert.Contains("Never use it for stable `v1.0.0`.", docs, StringComparison.Ordinal);
