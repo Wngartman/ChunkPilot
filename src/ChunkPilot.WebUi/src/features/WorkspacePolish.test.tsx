@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NavigationGuardProvider } from '../app/NavigationGuard';
 import type { BridgeAdapter } from '../bridge/client';
@@ -124,22 +124,23 @@ it.each([false, true])('uses the saved file revision on the next edit and detect
   };
   useAppStore.setState({ snapshot, bridge });
   render(<NavigationGuardProvider><ServerWorkspace serverId={snapshot.servers[0].id} /></NavigationGuardProvider>);
-  fireEvent.click(screen.getByRole('button', { name: 'server.properties' }));
-  const editor = await screen.findByRole('textbox', { name: 'Edit server.properties' });
+  fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: 'server.properties' }));
+  const panel = within(await screen.findByRole('region', { name: 'File editor' }));
+  const editor = panel.getByRole('textbox', { name: 'Edit server.properties' });
   fireEvent.change(editor, { target: { value: 'a=1\nb=2' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save file' }));
+  fireEvent.click(panel.getByRole('button', { name: 'Save file' }));
   await waitFor(() => expect(screen.getByText(conflict ? /file changed after saving/ : 'Saved')).toBeTruthy());
   expect(writes[0].content).toBe('a=1\r\nb=2');
   if (conflict) {
     expect((editor as HTMLTextAreaElement).value).toBe('a=1\nb=2');
-    fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Close editor' }));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     return;
   }
   fireEvent.change(editor, { target: { value: 'a=3' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save file' }));
+  fireEvent.click(panel.getByRole('button', { name: 'Save file' }));
   await screen.findByText('Saved');
   expect(writes.map(item => item.loadedSha256)).toEqual(['base', 'new-revision']);
-  fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
+  fireEvent.click(panel.getByRole('button', { name: 'Close editor' }));
   expect(screen.queryByRole('textbox', { name: 'Edit server.properties' })).toBeNull();
 });
