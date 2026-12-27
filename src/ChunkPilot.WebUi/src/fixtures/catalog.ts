@@ -14,7 +14,7 @@ function fixtureConnection(selected: Partial<ServerSummary>, network?: Connectiv
   const base: NativeConnectionSummary = { serverId: id, requestedAudience: mode,
     audience: 'home', label: 'Share on your LAN', address: lan, kind: 'lan',
     badge: 'Listening for home-network connections', tone: 'info',
-    explanation: 'The exact-owned fixture listener accepts this interface. This address will not work over the Internet. Access from another device is not verified.',
+    explanation: 'This address is for your home network. Ask a friend on the same network to try joining.',
     localAddress: local, lanAddress: lan, configuredLocalAddress: local, configuredLanAddress: lan,
     pendingRestart: false, requestedAudienceNotApplied: false, listenerVerified: true,
     firewallConfigured: network?.firewall.configured ?? false, routerConfigured: network?.router.enabled ?? false };

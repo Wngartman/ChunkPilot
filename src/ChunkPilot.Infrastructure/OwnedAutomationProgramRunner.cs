@@ -39,13 +39,10 @@ public static class OwnedAutomationProgramRunner
             try
             {
                 await job.TerminateRemainingAndProveEmptyAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-                // Job accounting may reach zero before the cancelled root releases its working directory.
-                // Wait on the original process handle, even when the caller's token is already cancelled.
-                if (!owned.Process.HasExited)
-                {
-                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                    await owned.Process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-                }
+                // HasExited can report an exit code before Windows signals the process handle.
+                // On cancellation wait for the retained handle itself, after proving the Job empty.
+                if (!owned.Process.WaitForExit(10_000))
+                    throw new TimeoutException("Windows did not finish closing the automation process.");
             }
             finally
             {
