@@ -1,3 +1,4 @@
+- Fixed player counts on Minecraft 1.4–1.6. All 99 stable releases with official downloads through 26.4.1 passed local startup, server-list, world and shutdown checks.
 - Added guided server JAR imports for 21 multiplayer Alpha clients, 26 Beta clients and early releases. Search by exact version and check the server label before choosing a file. Historical player sign-in remains unverified.
 - Added searchable offline help, local server checks and crash analysis with suggested next steps. When the evidence points to a Java memory limit, review the proposed RAM change before applying it.
 - Updated the dashboard, server pages and setup flow. Advanced details stay out of the way until needed. Settings search, activity filters and compact layouts make common tasks easier to reach.
