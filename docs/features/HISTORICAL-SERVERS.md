@@ -20,7 +20,7 @@ ChunkPilot also installed and ran all 53 supplied-JAR profiles via its local Age
 
 The managed launch check exposed intermittent world generation failures on Alpha servers 0.1.0 and 0.1.3. A failed server can keep running after a Java class-cast error. ChunkPilot reports the startup failure and keeps the world in place. Stop the process before trying a separate new world. Server 0.1.0 only saves during shutdown. Later builds confirm an explicit save in the console.
 
-These checks do not certify sign-in, gameplay, every client alias, or Internet hosting. A recognized file for a different profile is rejected. A modified or unknown build remains unverified. Only use files from a source you trust.
+In a [separate two-player test](VANILLA-CERTIFICATION.md#two-player-checks), both local clients joined and exchanged a chat message on all 38 builds. These checks do not certify Microsoft sign-in, gameplay, every client alias, or Internet hosting. A recognized file for a different profile is rejected. A modified or unknown build remains unverified. Only use files from a source you trust.
 
 ## Exact legacy results
 
