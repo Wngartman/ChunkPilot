@@ -27,8 +27,9 @@ jobs:
         shell: pwsh
         run: |
           if ('${{ github.event_name }}' -eq 'pull_request') {
-            git fetch origin '${{ github.base_ref }}' --depth=1
-            $files = @(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+            # Full checkout already contains the event's base. Keep history intact for the publication audit.
+            $files = @(git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD")
+            if ($LASTEXITCODE -ne 0) { throw 'Could not compare the pull request with its base.' }
           } else { $files = @(git ls-files) }
           $frontend = @($files | Where-Object { $_ -like 'src/ChunkPilot.WebUi/*' }).Count -gt 0
           $curseForgeService = @($files | Where-Object { $_ -like 'services/ChunkPilot.CurseForgeService/*' }).Count -gt 0
