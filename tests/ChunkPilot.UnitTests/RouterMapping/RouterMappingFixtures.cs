@@ -451,7 +451,7 @@ internal sealed class StubSsdpChannel(IReadOnlyList<SsdpDiscoveryResponse> respo
     public int Searches { get; private set; }
 
     public Task<IReadOnlyList<SsdpDiscoveryResponse>> SearchAsync(
-        IPAddress localAddress,
+        RouterLanBinding binding,
         IReadOnlyList<string> searchTargets,
         TimeSpan maximumWait,
         CancellationToken cancellationToken)

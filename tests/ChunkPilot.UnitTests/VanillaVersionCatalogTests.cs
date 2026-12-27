@@ -252,8 +252,12 @@ public sealed class VanillaVersionCatalogTests : IDisposable
             Assert.Single(catalog.Options, option => option.VersionId == "9.9.9").SupportTier);
         Assert.Equal(MinecraftVersionSupportTier.Experimental,
             Assert.Single(catalog.Options, option => option.VersionId == "9.9.9-pre1").SupportTier);
-        Assert.Equal(MinecraftVersionSupportTier.Unavailable,
-            Assert.Single(catalog.Options, option => option.VersionId == "b1.7.3").SupportTier);
+        var beta = Assert.Single(catalog.Options, option => option.VersionId == "b1.7.3");
+        Assert.Equal(MinecraftVersionSupportTier.Unavailable, beta.SupportTier);
+        Assert.True(beta.AcceptsHistoricalJar);
+        Assert.False(beta.IsSelectable);
+        // The fallback fixture returns a different release for this ID. Never offer its server.
+        Assert.False(Assert.Single(catalog.Options, option => option.VersionId == "a1.0.0").HasServerDownload);
         Assert.Equal(MinecraftVersionSupportTier.Unavailable,
             Assert.Single(catalog.Options, option => option.VersionId == "a1.0.0").SupportTier);
         Assert.Equal(MinecraftVersionCertificationLevel.MetadataValidated,
@@ -325,7 +329,7 @@ public sealed class VanillaVersionCatalogTests : IDisposable
         var option = new VanillaVersionOption
         {
             VersionId = "26.2",
-            MetadataSha1 = "c75d82e7fa6eca5a043dab0c6cf77cb8317644f4",
+            MetadataSha1 = "fee09fdb5a5345b3299abdf8c3bf3510ecbb145a",
             HasServerDownload = true,
             ServerSha1 = "823e2250d24b3ddac457a60c92a6a941943fcd6a",
             ServerSizeBytes = 60_894_273,
@@ -349,6 +353,12 @@ public sealed class VanillaVersionCatalogTests : IDisposable
         Assert.NotNull(certified.RuntimeValidatedAt);
         Assert.Equal(MinecraftVersionCertificationLevel.MetadataValidated, changedArtifact.Level);
         Assert.False(changedArtifact.RuntimeLaunched);
+
+        // The previous manifest pointed to the same JAR but a different metadata document.
+        var stale = VanillaRuntimeCertificationEvidence.Apply(
+            option with { MetadataSha1 = "c75d82e7fa6eca5a043dab0c6cf77cb8317644f4" }, metadata);
+        Assert.Equal(MinecraftVersionCertificationLevel.MetadataValidated, stale.Level);
+        Assert.False(stale.RuntimeLaunched);
     }
 
     [Fact]
@@ -604,6 +614,9 @@ public sealed class VanillaVersionCatalogTests : IDisposable
                 ? Json("{ this is not json")
                 : new HttpResponseMessage(HttpStatusCode.NotFound);
 
+        if (url.EndsWith("b1.7.3.json", StringComparison.Ordinal))
+            return Json("""{"id":"b1.7.3","type":"old_beta","downloads":{"client":{"size":1}}}""");
+
         if (url.EndsWith("client-only.json", StringComparison.Ordinal))
             return Json("""
                 { "id": "0.9.0-client-only", "type": "release",
@@ -643,7 +656,7 @@ public sealed class VanillaVersionCatalogTests : IDisposable
                   "latest": { "release": "26.2", "snapshot": "26.2" },
                   "versions": [
                     { "id": "26.2", "type": "release", "url": "https://fixture.invalid/v/26.2.json",
-                      "sha1": "c75d82e7fa6eca5a043dab0c6cf77cb8317644f4",
+                      "sha1": "fee09fdb5a5345b3299abdf8c3bf3510ecbb145a",
                       "releaseTime": "2026-08-17T00:00:00+00:00" }
                   ]
                 }

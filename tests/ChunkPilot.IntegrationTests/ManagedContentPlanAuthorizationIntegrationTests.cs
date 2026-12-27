@@ -395,8 +395,7 @@ public sealed class ManagedContentPlanAuthorizationIntegrationTests
                 new ProcessStatisticsProvider(),
                 new MinecraftStatusClient(),
                 new BackupService(paths, store),
-                NullLoggerFactory.Instance,
-                jars);
+                NullLoggerFactory.Instance);
             await supervisor.InitializeAsync();
 
             var dependencyBytes = Encoding.UTF8.GetBytes("dependency jar");

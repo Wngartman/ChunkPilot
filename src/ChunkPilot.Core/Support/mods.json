@@ -1,0 +1,448 @@
+[
+  {
+    "id": "mod-loader-or-version-mismatch",
+    "category": "Mods & modpacks",
+    "title": "A mod does not match this loader",
+    "aliases": [
+      "forge fabric neoforge quilt",
+      "wrong loader"
+    ],
+    "signatures": [
+      "not a valid mod file",
+      "requires language provider",
+      "requires version of minecraft",
+      "not a valid mod jar"
+    ],
+    "summary": "A mod may target a different Minecraft release, loader or loader build.",
+    "steps": [
+      "Identify the rejected mod and its declared requirements.",
+      "Compare Minecraft and loader versions in Overview.",
+      "Use the matching artifact on a test server or restore the linked pack as a unit."
+    ],
+    "warning": "Do not mix loader families just because the game version matches.",
+    "destination": "content",
+    "source": "fabric",
+    "code": "mod-loader-or-version-mismatch",
+    "confidence": 91
+  },
+  {
+    "id": "mod-missing-dependency",
+    "category": "Mods & modpacks",
+    "title": "A required mod or library is missing",
+    "aliases": [
+      "missing mod",
+      "requires which is missing",
+      "depends on"
+    ],
+    "signatures": [
+      "Mandatory dependencies were not found",
+      "Incompatible mods found",
+      "Mod resolution encountered an incompatible mod set",
+      "Missing or unsupported mandatory dependencies",
+      "mandatory dependencies not found"
+    ],
+    "summary": "The loader could not resolve all required dependencies and version ranges.",
+    "steps": [
+      "Read the first missing mod ID and accepted range.",
+      "Check whether the pack release includes the required library.",
+      "Restore the exact server pack or add the supported dependency to an unmanaged test copy."
+    ],
+    "warning": "Do not update individual managed mods outside the pack release.",
+    "destination": "content",
+    "source": "fabric",
+    "code": "mod.dependency",
+    "confidence": 96
+  },
+  {
+    "id": "modpack-client-server-mismatch",
+    "category": "Mods & modpacks",
+    "title": "The client and server mod lists disagree",
+    "aliases": [
+      "mod mismatch",
+      "registry sync",
+      "wrong pack",
+      "handshake"
+    ],
+    "signatures": [
+      "Failed to synchronize registry",
+      "Incompatible FML modded server",
+      "Mismatched mod channel list",
+      "Channels rejected their server side version"
+    ],
+    "summary": "A client and server disagree about a mod, network channel or synchronized registry.",
+    "steps": [
+      "Compare exact pack releases, game and loader versions.",
+      "Start a clean client profile for that release without extra content.",
+      "Compare the first rejected mod ID and its configuration on both sides."
+    ],
+    "warning": "Do not copy every client JAR onto a dedicated server.",
+    "destination": "content",
+    "source": "neo",
+    "code": "modpack-client-server-mismatch",
+    "confidence": 94
+  },
+  {
+    "id": "mod-mixin",
+    "category": "Mods & modpacks",
+    "title": "A mod failed to patch game code",
+    "aliases": [
+      "mixin conflict",
+      "transformer"
+    ],
+    "signatures": [
+      "Mixin apply failed",
+      "InvalidMixinException",
+      "MixinTransformerError",
+      "Critical injection failure",
+      "InjectionError"
+    ],
+    "summary": "A code patch failed against the installed game or another mod’s changes.",
+    "steps": [
+      "Find the first failing mixin file and its owner.",
+      "Compare the game, loader and dependency versions against the pack manifest.",
+      "Test a clean matching server pack and reintroduce custom additions individually."
+    ],
+    "warning": "A harmless missing refmap warning alone does not identify a crash.",
+    "destination": "content",
+    "source": "neoFaq",
+    "code": "mod.mixin",
+    "confidence": 94
+  },
+  {
+    "id": "mod-binary",
+    "category": "Mods & modpacks",
+    "title": "An extension called unavailable code",
+    "aliases": [
+      "class missing",
+      "binary mismatch",
+      "method error"
+    ],
+    "signatures": [
+      "NoSuchMethodError",
+      "NoClassDefFoundError",
+      "ClassNotFoundException",
+      "NoSuchFieldError",
+      "AbstractMethodError"
+    ],
+    "summary": "A class or method may be absent because two builds target different APIs.",
+    "steps": [
+      "Find the class name after the first exception.",
+      "Match the calling mod or plugin and its required dependency versions.",
+      "Restore the compatible pair on a copy and retry."
+    ],
+    "warning": "A class name alone may identify the library being called, not the offending extension.",
+    "destination": "console",
+    "source": "neoFaq",
+    "code": "extension.binary",
+    "confidence": 92
+  },
+  {
+    "id": "mod-client-only",
+    "category": "Mods & modpacks",
+    "title": "A client-only mod ran on the server",
+    "aliases": [
+      "wrong side",
+      "client side",
+      "dedicated server crash"
+    ],
+    "signatures": [
+      "for invalid dist DEDICATED_SERVER",
+      "Cannot load class net.minecraft.client",
+      "environment type SERVER",
+      "on invalid dist DEDICATED_SERVER"
+    ],
+    "summary": "A dedicated server reached code intended for a player’s renderer or input.",
+    "steps": [
+      "Find the first mod named above the client class.",
+      "Compare the official server pack with the client list.",
+      "Remove only the confirmed client-only addition from a test copy and retry."
+    ],
+    "warning": "Keep the player’s client installation separate from the server.",
+    "destination": "content",
+    "source": "neo",
+    "code": "mod-client-only",
+    "confidence": 99
+  },
+  {
+    "id": "mod-duplicate",
+    "category": "Mods & modpacks",
+    "title": "Two files provide the same mod",
+    "aliases": [
+      "duplicate mod ids",
+      "duplicate jars"
+    ],
+    "signatures": [
+      "DuplicateModsFoundException",
+      "Duplicate mods found",
+      "Found duplicate mods",
+      "Duplicate versions for mod ID"
+    ],
+    "summary": "The loader found multiple versions providing one mod ID.",
+    "steps": [
+      "Locate both paths in the loader output.",
+      "Compare them with the intended release manifest.",
+      "Keep the supported file set in a test copy and restart."
+    ],
+    "warning": "Back up first. An embedded dependency may require replacing the parent JAR.",
+    "destination": "content",
+    "source": "fabric",
+    "code": "mod-duplicate",
+    "confidence": 98
+  },
+  {
+    "id": "mod-config",
+    "category": "Mods & modpacks",
+    "title": "A mod setting could not be read",
+    "aliases": [
+      "toml",
+      "night config",
+      "malformed config"
+    ],
+    "signatures": [
+      "Failed loading config file",
+      "ParsingException: Invalid",
+      "ConfigLoadingException",
+      "com.electronwill.nightconfig.core.io.ParsingException"
+    ],
+    "summary": "A mod configuration may have invalid syntax or an older schema.",
+    "steps": [
+      "Locate the exact configuration and first parse error.",
+      "Compare it with a clean copy of the same mod version.",
+      "Restore that file from a working backup or correct just the named key."
+    ],
+    "warning": "Keep local changes. Never reset the entire config folder for one error.",
+    "destination": "files",
+    "source": "neoFaq",
+    "code": "mod-config",
+    "confidence": 92
+  },
+  {
+    "id": "mod-script",
+    "category": "Mods & modpacks",
+    "title": "A server script failed",
+    "aliases": [
+      "kubejs",
+      "crafttweaker",
+      "scripting"
+    ],
+    "signatures": [
+      "Error loading KubeJS script",
+      "Failed to load script",
+      "Error occurred while loading scripts",
+      "KubeJS errors found"
+    ],
+    "summary": "A script may refer to a missing mod, item or changed API.",
+    "steps": [
+      "Check the script file and line number.",
+      "Compare script dependencies with the original pack release.",
+      "Restore the matching script on a copy and review recipes after a restart."
+    ],
+    "warning": "Do not run unknown scripts from a support message.",
+    "destination": "files",
+    "source": "neo",
+    "code": "mod-script",
+    "confidence": 90
+  },
+  {
+    "id": "mod-jar-invalid",
+    "category": "Mods & modpacks",
+    "title": "A mod archive is broken or incomplete",
+    "aliases": [
+      "bad mod jar",
+      "corrupt file"
+    ],
+    "signatures": [
+      "InvalidModFileException",
+      "Failed to read mod file",
+      "Failed to read mod metadata"
+    ],
+    "summary": "The loader could not read a mod’s archive or metadata.",
+    "steps": [
+      "Find the exact JAR named in the error.",
+      "Compare size and release with the publisher.",
+      "Restore the verified file through the owning pack or mod source."
+    ],
+    "warning": "Keep the original backup and do not run the JAR directly.",
+    "destination": "content",
+    "source": "fabric",
+    "code": "mod-jar-invalid",
+    "confidence": 96
+  },
+  {
+    "id": "mod-network-packet",
+    "category": "Mods & modpacks",
+    "title": "A game packet could not be decoded",
+    "aliases": [
+      "packet too large",
+      "netty",
+      "decoder"
+    ],
+    "signatures": [
+      "DecoderException",
+      "EncoderException",
+      "Packet too large",
+      "Bad packet id"
+    ],
+    "summary": "A protocol mismatch, oversized payload or particular item may be involved.",
+    "steps": [
+      "Note the packet type and whether one player or everyone disconnects.",
+      "Compare clean client and server releases, including proxy versions.",
+      "Reproduce with the affected action on a backup before changing data."
+    ],
+    "warning": "Do not erase a player inventory based on a packet error alone.",
+    "destination": "console",
+    "source": "multiplayer",
+    "code": "mod-network-packet",
+    "confidence": 81
+  },
+  {
+    "id": "mod-installer",
+    "category": "Mods & modpacks",
+    "title": "The loader installer could not finish",
+    "aliases": [
+      "neoforge installer",
+      "libraries failed"
+    ],
+    "signatures": [
+      "These libraries failed to download",
+      "Failed to download library",
+      "Installer failed to complete",
+      "Failed to download artifact"
+    ],
+    "summary": "A required library did not arrive or failed validation.",
+    "steps": [
+      "Read the first failed artifact and host in Console or Activity.",
+      "Check disk space and whether that publisher is reachable.",
+      "Retry the same release after service recovery and verify the loader files."
+    ],
+    "warning": "Do not bypass integrity checks or run a third-party installer script.",
+    "destination": "versions",
+    "source": "neo",
+    "code": "mod-installer",
+    "confidence": 92
+  },
+  {
+    "id": "curseforge-unavailable",
+    "category": "Mods & modpacks",
+    "title": "CurseForge browsing is unavailable",
+    "aliases": [
+      "curseforge api key",
+      "provider offline",
+      "not configured"
+    ],
+    "signatures": [
+      "CurseForge unavailable",
+      "CurseForge is not configured",
+      "Provider unavailable"
+    ],
+    "summary": "The provider service may be unavailable or this build may require personal setup.",
+    "steps": [
+      "Check the provider status in the modpack browser.",
+      "Use the built-in setup option if this build requires it, or retry after a service outage.",
+      "If the publisher provides a server ZIP, inspect it as a local archive."
+    ],
+    "warning": "Never paste a key into chat, a log or a public configuration file.",
+    "destination": "content",
+    "source": "curse"
+  },
+  {
+    "id": "pack-no-server",
+    "category": "Mods & modpacks",
+    "title": "A modpack has no matching server file",
+    "aliases": [
+      "client only zip",
+      "no server pack",
+      "generate server"
+    ],
+    "signatures": [
+      "No server pack",
+      "No matching server file",
+      "No supported server package"
+    ],
+    "summary": "The selected client release may lack an eligible server distribution.",
+    "steps": [
+      "Compare the exact project and release, not just its display name.",
+      "Review any generated-server option ChunkPilot offers for that release.",
+      "Otherwise choose an official supported release or follow that publisher’s server instructions."
+    ],
+    "warning": "A client export may omit required files or include client-only mods.",
+    "destination": "versions",
+    "source": "curse"
+  },
+  {
+    "id": "provider-rate-limit",
+    "category": "Mods & modpacks",
+    "title": "The provider is temporarily limiting downloads",
+    "aliases": [
+      "api rate limited",
+      "429",
+      "too many requests"
+    ],
+    "signatures": [
+      "HTTP 429",
+      "429 Too Many Requests",
+      "Rate limit exceeded"
+    ],
+    "summary": "The provider is asking this client to slow down.",
+    "steps": [
+      "Pause repeated searches and installs.",
+      "Wait for the retry time shown by the provider.",
+      "Retry the same release once and check Activity."
+    ],
+    "warning": "Do not rotate credentials or flood the provider with retries.",
+    "destination": "content",
+    "source": "curse",
+    "code": "provider-rate-limit",
+    "confidence": 76
+  },
+  {
+    "id": "modrinth-import",
+    "category": "Mods & modpacks",
+    "title": "A Modrinth pack import failed",
+    "aliases": [
+      "mrpack",
+      "modrinth long install",
+      "modrinth.index.json"
+    ],
+    "signatures": [
+      "Invalid Modrinth index",
+      "Missing modrinth.index.json"
+    ],
+    "summary": "A .mrpack contains an index and overrides. Some files are downloaded separately.",
+    "steps": [
+      "Verify the export contains the intended index and server-compatible files.",
+      "Check the exact loader and any failed dependency in Activity.",
+      "Try the publisher’s original release and compare its index on a copy."
+    ],
+    "warning": "Do not rename a generic ZIP to .mrpack or bypass file hashes.",
+    "destination": "content",
+    "source": "pack"
+  },
+  {
+    "id": "datapack-parse",
+    "category": "Mods & modpacks",
+    "title": "A recipe, tag or datapack failed",
+    "aliases": [
+      "json",
+      "tag error",
+      "recipe missing"
+    ],
+    "signatures": [
+      "Couldn't load tag",
+      "Failed to load datapack",
+      "Parsing error loading recipe",
+      "Failed to parse recipe"
+    ],
+    "summary": "A data definition is invalid or names content that is unavailable.",
+    "steps": [
+      "Find the exact namespace and path.",
+      "Compare it with the installed Minecraft version and required mods.",
+      "Restore the matching definition on a copy and reload by restarting."
+    ],
+    "warning": "Do not ignore missing registry warnings when the world uses that content.",
+    "destination": "files",
+    "source": "update",
+    "code": "datapack-parse",
+    "confidence": 84
+  }
+]

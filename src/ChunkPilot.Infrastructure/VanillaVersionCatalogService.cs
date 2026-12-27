@@ -245,6 +245,8 @@ public sealed class VanillaVersionCatalogService
         {
             using var document = await GetJsonAsync(entry.MetadataUrl, cancellationToken).ConfigureAwait(false);
             var root = document.RootElement;
+            if (!string.Equals(ReadString(root, "id"), entry.VersionId, StringComparison.Ordinal))
+                throw new InvalidDataException("The provider returned metadata for a different Minecraft version.");
             var serverDownload = default(JsonElement);
             var hasServer = root.TryGetProperty("downloads", out var downloads) &&
                             downloads.ValueKind == JsonValueKind.Object &&

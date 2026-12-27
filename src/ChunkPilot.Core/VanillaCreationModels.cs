@@ -195,6 +195,10 @@ public sealed record VanillaVersionOption
     /// <summary>True when the wizard may let the user pick this entry.</summary>
     public bool IsSelectable => Support is VanillaVersionSupport.Supported or VanillaVersionSupport.SupportedWithWarning;
 
+    public bool AcceptsHistoricalJar => !HasServerDownload && RequiredJavaMajor == 8 &&
+        LaunchProfile.Kind == MinecraftLaunchProfileKind.LegacyNogui &&
+        HistoricalServerProfiles.ForClient(VersionId) is not null;
+
     /// <summary>Composed name so a list row reads as one statement to a screen reader.</summary>
     public string AutomationName =>
         $"Minecraft {VersionId}. {VanillaSupportPolicy.Describe(Support)}.";
@@ -311,13 +315,17 @@ public static class MinecraftLaunchProfileResolver
         MinecraftReleaseKind releaseKind,
         DateTimeOffset? releaseTime)
     {
-        var supportedLegacy = IsSupportedLegacyCandidate(versionId, releaseKind);
+        var historical = HistoricalServerProfiles.ForClient(versionId);
+        if (historical is not null && releaseKind == (versionId[0] switch
+            {
+                'a' => MinecraftReleaseKind.Alpha,
+                'b' => MinecraftReleaseKind.Beta,
+                _ => MinecraftReleaseKind.Release
+            }))
+            return Legacy(historical);
         if (releaseKind is MinecraftReleaseKind.Alpha or MinecraftReleaseKind.Beta or MinecraftReleaseKind.Unknown ||
             releaseTime is null || releaseTime < ReleaseProfileBoundary)
         {
-            if (supportedLegacy)
-                return Legacy(versionId,
-                    "ChunkPilot's curated historical profile uses headless JAR launch, the legacy Done readiness line, a simple legacy status ping, and the stop console command. Exact user-supplied artifacts still require isolated runtime validation.");
             return new MinecraftLaunchProfile
             {
                 Kind = MinecraftLaunchProfileKind.Unknown,
@@ -353,28 +361,21 @@ public static class MinecraftLaunchProfileResolver
         };
     }
 
-    private static bool IsSupportedLegacyCandidate(string versionId, MinecraftReleaseKind releaseKind) =>
-        versionId.Equals("1.0", StringComparison.OrdinalIgnoreCase) ||
-        versionId.Equals("1.2.5", StringComparison.OrdinalIgnoreCase) ||
-        releaseKind == MinecraftReleaseKind.Beta &&
-        (versionId.Equals("b1.8", StringComparison.OrdinalIgnoreCase) ||
-         versionId.Equals("b1.8.1", StringComparison.OrdinalIgnoreCase));
-
-    private static MinecraftLaunchProfile Legacy(string versionId, string evidence) => new()
+    private static MinecraftLaunchProfile Legacy(HistoricalServerProfile profile) => new()
     {
         Kind = MinecraftLaunchProfileKind.LegacyNogui,
         Arguments = "nogui",
-        ReadinessPattern = "Done (",
+        ReadinessPattern = profile.UsesUntimedReadyLine ? "Done! For help" : "Done (",
         StopCommand = "stop",
         RequiresEulaFile = false,
-        Evidence = evidence,
+        Evidence = $"Java 8 · server {profile.ServerId} · headless launch and clean stop tested locally. Player sign-in is unverified.",
         Capabilities = new MinecraftVersionCapabilities
         {
             ServerIcon = false,
             FormattedMotd = true,
             PlayerManagement = true,
             ModernServerProperties = false,
-            StatusQuery = true,
+            StatusQuery = profile.SupportsStatus,
             Datapacks = false,
             ManagedVersionChange = false
         }
@@ -612,6 +613,8 @@ public sealed record VanillaCreationPlan
             problems.Add("The chosen version has no official server download.");
         if (UserSuppliedArtifact is { } supplied)
         {
+            if (!Version.AcceptsHistoricalJar)
+                problems.Add("This version does not accept a local historical server JAR.");
             if (!supplied.MinecraftVersion.Equals(Version.VersionId, StringComparison.OrdinalIgnoreCase))
                 problems.Add("The supplied server JAR was reviewed for a different Minecraft version.");
             if (string.IsNullOrWhiteSpace(supplied.NativePath) || supplied.SizeBytes <= 0 || supplied.Sha256.Length != 64)

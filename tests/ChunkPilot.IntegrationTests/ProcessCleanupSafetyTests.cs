@@ -71,7 +71,7 @@ public sealed class ProcessCleanupSafetyTests
             await foreign.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
             foreign.Dispose();
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            Directory.Delete(directory, true);
+            await DeleteFixtureAsync(directory);
         }
     }
 
@@ -100,7 +100,7 @@ public sealed class ProcessCleanupSafetyTests
             Assert.Equal(arguments, System.Text.Json.JsonSerializer.Deserialize<string[]>(lines[0]));
             Assert.Equal("fixture environment", lines[1]);
         }
-        finally { Directory.Delete(directory, true); }
+        finally { await DeleteFixtureAsync(directory); }
     }
 
     [Fact(Timeout = 5_000)]
@@ -162,10 +162,19 @@ public sealed class ProcessCleanupSafetyTests
             await owned.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
             owned.Dispose();
             foreign.Dispose();
-            for (var retry = 0; ; retry++)
+            await DeleteFixtureAsync(directory);
+        }
+    }
+
+    private static async Task DeleteFixtureAsync(string directory)
+    {
+        // All process and port assertions precede cleanup. Windows can release the directory later.
+        for (var retry = 0; ; retry++)
+        {
+            try { Directory.Delete(directory, recursive: true); return; }
+            catch (IOException exception) when (retry < 30 && exception.HResult == unchecked((int)0x80070020))
             {
-                try { Directory.Delete(directory, recursive: true); break; }
-                catch (IOException) when (retry < 30) { await Task.Delay(100); }
+                await Task.Delay(100);
             }
         }
     }

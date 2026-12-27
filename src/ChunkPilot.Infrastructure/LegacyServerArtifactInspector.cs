@@ -61,6 +61,12 @@ public sealed class LegacyServerArtifactInspector
 #pragma warning restore CA5350
         stream.Position = 0;
         var sha256 = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
+        var known = HistoricalServerProfiles.ForHash(sha256);
+        var target = HistoricalServerProfiles.ForClient(minecraftVersion);
+        if (known is not null && target is not null && known != target)
+            throw new InvalidDataException(
+                $"This is server {known.ServerId}. Choose server {target.ServerId} for Minecraft {minecraftVersion}.");
+
         var officialHashAvailable = officialSha1.Length == 40 && officialSha1.All(Uri.IsHexDigit);
         var officialMatch = officialHashAvailable && sha1.Equals(officialSha1, StringComparison.OrdinalIgnoreCase);
         return new UserSuppliedServerArtifact
@@ -74,6 +80,8 @@ public sealed class LegacyServerArtifactInspector
             MatchesOfficialHash = officialMatch,
             IdentityEvidence = officialMatch
                 ? "The selected file matches Mojang's official SHA-1 for this exact dedicated-server artifact."
+                : known is not null && known == target && !officialHashAvailable
+                    ? $"Matches the locally tested server {known.ServerId}. Player sign-in has not been verified."
                 : officialHashAvailable
                     ? "The selected file does not match Mojang's official server hash for this target. Its exact version is unverified; it remains user-supplied and must pass isolated runtime validation."
                     : "No official server hash was available for this target. The file remains user-supplied and must pass isolated runtime validation."

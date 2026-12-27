@@ -4,8 +4,7 @@ using System.Text.Json.Nodes;
 using ChunkPilot.App.WebUi;
 using ChunkPilot.App;
 using ChunkPilot.Core;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using System.Drawing;
 using Microsoft.Web.WebView2.Core;
 
 namespace ChunkPilot.UnitTests;
@@ -22,9 +21,14 @@ public sealed class WebUiContractTests
     public void SnapshotChangeDetectionIgnoresOnlyVolatileEnvelopeFields()
     {
         var detector = new WebUiSnapshotChangeDetector();
-        Assert.True(detector.HasMeaningfulChanges(JsonNode.Parse("""{"revision":1,"capturedAt":"2026-08-15T00:00:00Z","status":"ready"}""")!));
-        Assert.False(detector.HasMeaningfulChanges(JsonNode.Parse("""{"revision":2,"capturedAt":"2026-08-15T00:00:01Z","status":"ready"}""")!));
-        Assert.True(detector.HasMeaningfulChanges(JsonNode.Parse("""{"revision":3,"capturedAt":"2026-08-15T00:00:02Z","status":"running"}""")!));
+        Assert.True(detector.HasMeaningfulChanges(JsonElement.Parse("""{"revision":1,"capturedAt":"2026-08-15T00:00:00Z","status":"ready"}""")));
+        Assert.False(detector.HasMeaningfulChanges(JsonElement.Parse("""{"revision":2,"capturedAt":"2026-08-15T00:00:01Z","status":"ready"}""")));
+        Assert.True(detector.HasMeaningfulChanges(JsonElement.Parse("""{"revision":3,"capturedAt":"2026-08-15T00:00:02Z","status":"running"}""")));
+        Assert.True(detector.HasMeaningfulChanges(JsonElement.Parse("""{"status":"running","nested":{"revision":1}}""")));
+        Assert.False(detector.HasMeaningfulChanges(JsonElement.Parse("""{"nested":{"revision":1},"status":"running"}""")));
+        Assert.True(detector.HasMeaningfulChanges(JsonElement.Parse("""{"status":"running","nested":{"revision":2}}""")));
+        Assert.True(detector.HasMeaningfulChanges(JsonElement.Parse("""{"status":"running","nested":null}""")));
+        Assert.True(detector.HasMeaningfulChanges(JsonElement.Parse("""{"status":"running"}""")));
         Assert.Equal(2_000, WebUiSnapshotMapper.MaximumConsoleLines);
     }
 
@@ -33,16 +37,19 @@ public sealed class WebUiContractTests
     {
         var plugin = new ModPluginEntry { Name = "FixturePlugin", Enabled = true };
 
-        var unknown = WebUiSnapshotMapper.PluginLoadEvidence(plugin, ServerState.Running, []);
-        var loaded = WebUiSnapshotMapper.PluginLoadEvidence(plugin, ServerState.Running,
-            [new ConsoleLine(1, DateTimeOffset.UtcNow, "stdout", "[Server thread/INFO]: Enabling FixturePlugin v1.0")]);
-        var failed = WebUiSnapshotMapper.PluginLoadEvidence(plugin, ServerState.Running,
-            [new ConsoleLine(2, DateTimeOffset.UtcNow, "stderr", "Error occurred while enabling FixturePlugin")]);
+        var empty = new PluginLogEvidence([]);
+        var enabled = new ConsoleLine(1, DateTimeOffset.UtcNow, "stdout", "[Server thread/INFO]: Enabling FixturePlugin v1.0");
+        var success = new PluginLogEvidence([enabled]);
+        var failure = new PluginLogEvidence([enabled,
+            new ConsoleLine(2, DateTimeOffset.UtcNow, "stderr", "Error occurred while enabling FixturePlugin")]);
 
-        Assert.Equal("Unknown", unknown.State);
-        Assert.Equal("Loaded", loaded.State);
-        Assert.Equal("Failed", failed.State);
-        Assert.Equal("Disabled", WebUiSnapshotMapper.PluginLoadEvidence(plugin with { Enabled = false }, ServerState.Stopped, []).State);
+        Assert.Equal("Unknown", empty.For(plugin, ServerState.Running).State);
+        Assert.Equal("Loaded", success.For(plugin, ServerState.Running).State);
+        Assert.Equal("Unknown", success.For(plugin with { Name = "Fixture" }, ServerState.Running).State);
+        Assert.Equal("Failed", failure.For(plugin, ServerState.Running).State);
+        Assert.Equal("Disabled", failure.For(plugin with { Enabled = false }, ServerState.Stopped).State);
+        Assert.Equal("Pending", empty.For(plugin, ServerState.Starting).State);
+        Assert.Equal("Not running", empty.For(plugin, ServerState.Stopped).State);
     }
 
     [Fact]
@@ -473,16 +480,14 @@ public sealed class WebUiContractTests
         {
             var definition = new ServerDefinition { Id = Guid.NewGuid(), RootPath = root };
             var path = Path.Combine(root, "server-icon.png");
-            using (var red = new Image<Rgba32>(64, 64, Color.Red))
-                red.SaveAsPng(path);
+            File.WriteAllBytes(path, ImageFixture.Encode(64, 64, Color.Red));
             var mapper = new WebUiSnapshotMapper();
 
             var first = mapper.ReadServerIcon(definition);
             Assert.StartsWith("data:image/png;base64,", first, StringComparison.Ordinal);
             Assert.DoesNotContain(root, first, StringComparison.OrdinalIgnoreCase);
 
-            using (var blue = new Image<Rgba32>(64, 64, Color.Blue))
-                blue.SaveAsPng(path);
+            File.WriteAllBytes(path, ImageFixture.Encode(64, 64, Color.Blue));
             mapper.InvalidateServerIcon(definition.Id);
             var second = mapper.ReadServerIcon(definition);
 
@@ -497,24 +502,14 @@ public sealed class WebUiContractTests
     [Fact]
     public void WebUi_icon_payload_accepts_only_a_bounded_64_pixel_image()
     {
-        using var valid = new Image<Rgba32>(64, 64, Color.Purple);
-        using var validStream = new MemoryStream();
-        valid.SaveAsPng(validStream);
-        var encoded = Convert.ToBase64String(validStream.ToArray());
-
-        Assert.Equal((int)validStream.Length, WebUiIconPayload.Decode64Png(encoded).Length);
+        var valid = ImageFixture.Encode(64, 64, Color.Purple);
+        Assert.Equal(valid, WebUiIconPayload.Decode64Png(Convert.ToBase64String(valid)));
         Assert.Throws<InvalidDataException>(() => WebUiIconPayload.Decode64Png("not-base64"));
 
-        using var wrongSize = new Image<Rgba32>(32, 64, Color.Purple);
-        using var wrongStream = new MemoryStream();
-        wrongSize.SaveAsPng(wrongStream);
-        Assert.Throws<InvalidDataException>(() =>
-            WebUiIconPayload.Decode64Png(Convert.ToBase64String(wrongStream.ToArray())));
-
-        using var wrongFormat = new MemoryStream();
-        valid.SaveAsJpeg(wrongFormat);
-        Assert.Throws<InvalidDataException>(() =>
-            WebUiIconPayload.Decode64Png(Convert.ToBase64String(wrongFormat.ToArray())));
+        var wrongSize = ImageFixture.Encode(32, 64, Color.Purple);
+        Assert.Throws<InvalidDataException>(() => WebUiIconPayload.Decode64Png(Convert.ToBase64String(wrongSize)));
+        var wrongFormat = ImageFixture.Encode(64, 64, Color.Purple, new System.Windows.Media.Imaging.JpegBitmapEncoder());
+        Assert.Throws<InvalidDataException>(() => WebUiIconPayload.Decode64Png(Convert.ToBase64String(wrongFormat)));
     }
 
     [Fact]
@@ -578,6 +573,40 @@ public sealed class WebUiContractTests
     }
 
     [Fact]
+    public void Only_explicit_library_navigation_may_omit_the_target_server()
+    {
+        var alpha = SelectionServer(Guid.NewGuid(), "Same name");
+        var bravo = SelectionServer(Guid.NewGuid(), "Same name");
+        ServerSnapshot[] servers = [alpha, bravo];
+        var library = new JsonObject { ["serverId"] = null };
+        Assert.Null(WebUiWindow.ResolveServer(library, servers, allowDeselect: true));
+        Assert.Throws<ArgumentException>(() => WebUiWindow.ResolveServer(library, servers));
+        Assert.Throws<ArgumentException>(() => WebUiWindow.ResolveServer(new JsonObject(), servers, allowDeselect: true));
+        Assert.Throws<ArgumentException>(() => WebUiWindow.ResolveServer(new JsonObject { ["serverId"] = "invalid" }, servers));
+        var target = new JsonObject { ["serverId"] = bravo.Definition.Id.ToString() };
+        Assert.Same(bravo, WebUiWindow.ResolveServer(target, servers));
+        Assert.Throws<InvalidOperationException>(() => WebUiWindow.ResolveServer(target, [alpha]));
+    }
+
+    [Fact]
+    public async Task Console_rejections_are_reported_and_busy_commands_are_not_dispatched()
+    {
+        var server = SelectionServer(Guid.NewGuid(), "Alpha") with { State = ServerState.Running };
+        var client = new SelectionFenceClient(server);
+        client.ReleaseCapabilities();
+        var viewModel = new MainViewModel(client, new SelectionDialogs());
+        await viewModel.InitializeAsync();
+        viewModel.SelectedServer = server;
+        viewModel.IsBusy = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => viewModel.SendWebUiConsoleCommandAsync("list"));
+        Assert.Empty(client.Commands);
+        viewModel.IsBusy = false;
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => viewModel.SendWebUiConsoleCommandAsync("list"));
+        Assert.Equal("Command rejected", failure.Message);
+        Assert.Equal(new CommandRequest(server.Definition.Id, "list"), Assert.Single(client.Commands));
+    }
+
+    [Fact]
     public async Task Server_switch_fences_unstamped_details_until_the_new_identity_finishes_loading()
     {
         var alphaId = Guid.NewGuid();
@@ -612,7 +641,12 @@ public sealed class WebUiContractTests
         Assert.Equal("Ready", ready["workspace"]!["state"]!.GetValue<string>());
         Assert.Empty(ready["players"]!.AsArray());
 
+        viewModel.ConsoleLines.Add(new ConsoleLine(1, DateTimeOffset.UtcNow, "stdout", "Bravo only"));
         viewModel.SelectedServer = null;
+        var deselected = new WebUiSnapshotMapper().Capture(viewModel).AsObject();
+        Assert.True(deselected.ContainsKey("selectedServerId"));
+        Assert.Null(deselected["selectedServerId"]);
+        Assert.Empty(deselected["console"]!.AsArray());
         viewModel.SelectedServer = bravo;
         await WaitUntilAsync(() => viewModel.WebUiDetailsServerId == bravoId, TimeSpan.FromSeconds(2));
         Assert.Equal(new[] { alphaId, bravoId, bravoId }, client.CapabilityServerIds);
@@ -780,6 +814,7 @@ public sealed class WebUiContractTests
 
         public Task FirstCapabilitiesRequest => firstCapabilitiesRequest.Task;
         public List<Guid> CapabilityServerIds { get; } = [];
+        public List<CommandRequest> Commands { get; } = [];
 
         public Task EnsureConnectedAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
@@ -791,6 +826,10 @@ public sealed class WebUiContractTests
             object response;
             switch (operation)
             {
+                case "SendCommand":
+                    Commands.Add((CommandRequest)payload!);
+                    response = OperationResult.Fail("Command rejected");
+                    break;
                 case "Dashboard":
                     response = new DashboardSnapshot { AgentConnected = true, Servers = [initial] };
                     break;

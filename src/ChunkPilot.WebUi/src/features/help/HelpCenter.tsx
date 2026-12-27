@@ -1,42 +1,121 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, SearchInput, StatusBadge } from '../../design-system/Primitives';
 import { useAppStore } from '../../state/store';
-import { helpArticles, helpCategories, type HelpArticle, type HelpCategory } from './articles';
+import { helpArticles, helpCategories, type HelpArticle } from './articles';
 import { searchHelpArticles } from './search';
+import { ServerScan } from './ServerChecks';
 import styles from './HelpCenter.module.css';
 
-export function HelpCenter({ initialArticleId, onDeepLink }: { initialArticleId?: string | null; onDeepLink: (destination: HelpArticle['deepLinks'][number]['destination']) => void }) {
+type Destination = HelpArticle['deepLinks'][number]['destination'];
+
+export function HelpCenter({ initialArticleId, initialError, standalone = false, onDeepLink }: {
+  initialArticleId?: string | null; initialError?: string; standalone?: boolean; onDeepLink: (destination: Destination) => void
+}) {
   const bridge = useAppStore(state => state.bridge);
+  const serverId = useAppStore(state => state.snapshot?.selectedServerId);
+  const startId = useMemo(() => initialArticleId || (initialError
+    ? searchHelpArticles(helpArticles, initialError)[0]?.id ?? 'first-crash' : ''), [initialArticleId, initialError]);
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<HelpCategory | 'All'>('All');
-  const [selectedId, setSelectedId] = useState(initialArticleId ?? helpArticles[0].id);
-  useEffect(() => { if (initialArticleId && helpArticles.some(article => article.id === initialArticleId)) setSelectedId(initialArticleId); }, [initialArticleId]);
-  const results = useMemo(() => searchHelpArticles(helpArticles, query).filter(article => category === 'All' || article.category === category), [category, query]);
-  const selected = helpArticles.find(article => article.id === selectedId) ?? results[0] ?? null;
-  const selectArticle = (id: string) => {
+  const [category, setCategory] = useState('All');
+  const [selectedId, setSelectedId] = useState(startId);
+  const [notice, setNotice] = useState('');
+  const articleRef = useRef<HTMLElement>(null);
+  const resultsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    setQuery(''); setCategory('All'); setSelectedId(startId); setNotice('');
+    if (!startId) return;
+    const frame = window.requestAnimationFrame(() => {
+      if ((resultsRef.current?.clientHeight ?? 0) <= 175)
+        articleRef.current?.scrollIntoView?.({ block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [startId]);
+  const results = useMemo(() => searchHelpArticles(helpArticles, query).filter(article =>
+    category === 'All' || article.category === category), [category, query]);
+  const selected = results.find(article => article.id === selectedId) ?? results[0];
+
+  const selectArticle = (id: string, reset = false) => {
+    if (reset) { setCategory('All'); setQuery(''); }
     setSelectedId(id);
-    const params = new URLSearchParams(window.location.search);
-    params.set('page', 'settings'); params.set('category', 'Help & troubleshooting'); params.set('article', id);
-    window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
+    setNotice('');
+    window.requestAnimationFrame(() => articleRef.current?.scrollIntoView?.({ block: 'start' }));
   };
-  const openSource = (url: string) => void bridge?.request('help.openExternal', { url }).catch(() => undefined);
-  const clearDismissals = () => {
+  const resetList = () => { setSelectedId(''); setNotice(''); if (resultsRef.current) resultsRef.current.scrollTop = 0; };
+  const restore = () => {
     Object.keys(window.localStorage).filter(key => key.startsWith('chunkpilot.health.dismissed.')).forEach(key => window.localStorage.removeItem(key));
+    setNotice('Dismissed notices restored.');
   };
-  return <div className={styles.help}>
-    <section className={styles.search}><h2>Help & troubleshooting</h2><p>Search symptoms, exact console text, or common names. The guide is bundled and works offline.</p><SearchInput autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Try: failed to bind, not whitelisted, wrong Java…" aria-label="Search help and troubleshooting" /><div className={styles.filters}><button data-selected={category === 'All'} onClick={() => setCategory('All')}>All</button>{helpCategories.map(item => <button key={item} data-selected={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div></section>
-    <div className={styles.layout}><nav className={styles.results} aria-label="Help results">{results.length ? results.map(article => <button key={article.id} data-selected={selected?.id === article.id} onClick={() => selectArticle(article.id)}><strong>{article.title}</strong><small>{article.category} · {article.plainLanguage}</small></button>) : <div className={styles.empty}><EmptyState title="No matching help article" detail="Try fewer words, a console phrase, or a broader category. Unknown is not turned into a guessed fix." /></div>}</nav>
-      {selected && <article className={styles.article}><StatusBadge tone="info">{selected.category}</StatusBadge><h2>{selected.title}</h2><p>{selected.plainLanguage}</p>
-        {selected.exactSignatures.length > 0 && <><h3>Console signatures</h3><div className={styles.signatures}>{selected.exactSignatures.map(value => <code key={value}>{value}</code>)}</div></>}
-        <h3>Likely causes</h3><ul>{selected.likelyCauses.map(value => <li key={value}>{value}</li>)}</ul>
-        <h3>Safe steps</h3><ol>{selected.safeSteps.map(value => <li key={value}>{value}</li>)}</ol>
-        {selected.warnings.map(value => <p className={styles.warning} key={value}><strong>Keep it safe:</strong> {value}</p>)}
-        <p className={styles.warning}><strong>When to stop:</strong> {selected.whenToStop}</p>
-        <div className={styles.actions}>{selected.deepLinks.map(link => <Button key={`${selected.id}:${link.destination}`} onClick={() => onDeepLink(link.destination)}>{link.label}</Button>)}</div>
-        <h3>Related help</h3><div className={styles.related}>{selected.related.map(id => { const related = helpArticles.find(article => article.id === id); return related ? <Button variant="subtle" key={id} onClick={() => selectArticle(id)}>{related.title}</Button> : null; })}</div>
-        <h3>Sources</h3><div className={styles.sources}>{selected.sources.map(source => <Button variant="subtle" key={source.url} onClick={() => openSource(source.url)}>{source.title}{source.kind === 'community' ? ' (community)' : ''}</Button>)}</div>
-        <p>Reviewed {selected.lastReviewed}. Product steps prefer current ChunkPilot evidence; external documentation opens only when you choose it.</p>
-      </article>}
-    </div><div><Button variant="subtle" onClick={clearDismissals}>Restore dismissed issue notices</Button></div>
+  const openSource = async (url: string) => {
+    try {
+      if (!bridge) throw new Error();
+      await bridge.request('help.openExternal', { url });
+    } catch { setNotice('Could not open that reference. The steps here are available offline.'); }
+  };
+  return <div className={styles.help} data-standalone={standalone}>
+    <header className={styles.search}>
+      <h2>Help & troubleshooting</h2>
+      <p>Describe the symptom or paste one error line. Search stays on this computer.</p>
+      <div className={styles.controls}>
+        <SearchInput autoFocus={standalone} value={query} onChange={event => { setQuery(event.target.value); resetList(); }}
+          placeholder="Search symptoms or errors" aria-label="Search help and troubleshooting" />
+        <select aria-label="Help category" value={category} onChange={event => { setCategory(event.target.value); resetList(); }}>
+          <option value="All">All topics</option>
+          {helpCategories.map(item => <option key={item}>{item}</option>)}
+        </select>
+      </div>
+      {serverId && <ServerTools key={serverId} onOverview={() => onDeepLink('overview')}
+        onArticle={id => selectArticle(id, true)} />}
+      <div className={styles.links}>
+        {Object.entries({ 'first-crash': 'Crash', 'java-heap-out-of-memory': 'RAM', 'connection-timeout': 'Can’t join',
+          'terrain-seams': 'World generation', 'server-lag-or-overload': 'Lag', 'mod-missing-dependency': 'Mods' })
+          .map(([id, label]) => <button key={id} onClick={() => selectArticle(id, true)}>{label}</button>)}
+      </div>
+    </header>
+    {!selected ? <section className={styles.empty}>
+      <EmptyState title="No matching help article" detail="Try the exception name or a shorter description." />
+      <Button onClick={() => { setCategory('All'); setQuery(''); resetList(); }}>Clear filters</Button>
+    </section> : <div className={styles.layout}>
+      <nav ref={resultsRef} className={styles.results} aria-label="Help results">
+        <strong aria-live="polite">{results.length} {results.length === 1 ? 'guide' : 'guides'}</strong>
+        {results.map(article => <button key={article.id} aria-current={selected.id === article.id ? 'page' : undefined}
+          onClick={() => selectArticle(article.id)}><span>{article.title}</span><small>{article.category}</small></button>)}
+      </nav>
+      <article className={styles.article} key={selected.id} ref={articleRef}>
+        <StatusBadge tone="info">{selected.category}</StatusBadge>
+        <h2>{selected.title}</h2>
+        <p>{selected.plainLanguage}</p>
+        {selected.warnings.map(value => <p className={styles.warning} key={value}>{value}</p>)}
+        <h3>What to try</h3>
+        <ol>{selected.safeSteps.map(step => <li key={step}>{step}</li>)}</ol>
+        {serverId && <div className={styles.links}>{selected.deepLinks.map(link =>
+          <Button variant="primary" key={link.destination} onClick={() => onDeepLink(link.destination)}>{link.label}</Button>)}</div>}
+        {selected.code && <details><summary>Matching log messages</summary>
+          {selected.exactSignatures.map(item => <code key={item}>{item}</code>)}</details>}
+        <h3>Related guides</h3>
+        <div className={styles.links}>{selected.related.map(id => <button key={id} onClick={() => selectArticle(id, true)}>
+          {helpArticles.find(item => item.id === id)?.title}</button>)}</div>
+        <footer>{selected.sources.map(source => <Button key={source.url} variant="subtle" onClick={() => void openSource(source.url)}>{source.title}</Button>)}
+          <small>Reviewed {selected.lastReviewed}</small></footer>
+      </article>
+    </div>}
+    <div><Button variant="subtle" onClick={restore}>Restore dismissed issue notices</Button>
+      {notice && <span role="status">{notice}</span>}</div>
   </div>;
+}
+
+// Keep frequent telemetry updates out of the guide list and search input.
+function ServerTools({ onOverview, onArticle }: { onOverview: () => void; onArticle: (id: string) => void }) {
+  const snapshot = useAppStore(state => state.snapshot);
+  const server = snapshot?.servers.find(item => item.id === snapshot.selectedServerId);
+  if (!server || !snapshot) return null;
+  const issues = snapshot.issues.filter(issue => issue.serverId === server.id);
+  const open = <Button variant="subtle" onClick={onOverview}>Open {server.name}</Button>;
+  return <>
+    {snapshot.workspace?.serverId === server.id && snapshot.workspace.state === 'Ready'
+      ? <ServerScan key={`${server.id}:${server.state}:${server.port}`} server={server} onHelp={onArticle} action={open} />
+      : <div className={styles.links}>{open}</div>}
+    {issues.length > 0 && <div className={styles.links}>
+      {issues.map(issue => <Button key={issue.issueId} onClick={() => onArticle(issue.articleId)}>{issue.title}</Button>)}
+    </div>}
+  </>;
 }

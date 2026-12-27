@@ -11,6 +11,86 @@ namespace ChunkPilot.IntegrationTests;
 [Collection("Agent pipe")]
 public sealed class AgentReconnectIntegrationTests
 {
+    [Fact(Timeout = 60_000)]
+    public async Task Managed_java_heap_failure_repair_is_confirmed_once_and_persists_to_next_launch()
+    {
+        // Opt in with an absolute path to a local JDK supporting single-file source launch.
+        var java = Environment.GetEnvironmentVariable("CHUNKPILOT_QA_JAVA");
+        if (string.IsNullOrWhiteSpace(java)) return;
+        Assert.True(Path.IsPathFullyQualified(java) && File.Exists(java));
+        var root = Path.Combine(Path.GetTempPath(), "ChunkPilot-heap-test-" + Guid.NewGuid().ToString("N"));
+        var instanceId = Guid.NewGuid().ToString("N");
+        var pipeName = ChunkPilotConstants.PipeNameFor(instanceId);
+        var definition = (await CreateStoredFakeServerAsync(root, "normal", TestPortAllocator.Reserve())) with
+        {
+            IsManaged = true, Executable = java, Arguments = "-Xms512M -Xmx512M HeapTrial.java",
+            MinimumRamMb = 512, MaximumRamMb = 512, StartupTimeoutSeconds = 18
+        };
+        await File.WriteAllTextAsync(Path.Combine(definition.RootPath, "HeapTrial.java"), """
+            class HeapTrial {
+                static byte[] data;
+                public static void main(String[] args) throws Exception {
+                    data = new byte[600 * 1024 * 1024];
+                    System.out.println("Done (1.0s)! Heap trial ready");
+                    var input = new java.io.BufferedReader(new java.io.InputStreamReader(System.in));
+                    for (String line; (line = input.readLine()) != null;) {
+                        if (line.startsWith("save")) System.out.println("Saved the game");
+                        if (line.equals("stop")) return;
+                    }
+                }
+            }
+            """);
+        await using (var store = new ChunkPilotStore(new AppDataPaths(root)))
+        {
+            await store.InitializeAsync();
+            await store.UpsertServerAsync(definition);
+        }
+        using var agent = StartAgent(root, instanceId);
+        try
+        {
+            await WaitForAgentAsync(pipeName);
+            var session = await RegisterCurrentUiAsync(pipeName);
+            var start = AuthorizedServerRequest(definition.Id, session, PublicConnectivityOperation.StartServer);
+            Assert.False((await SendAsync<OperationResult>(pipeName, "Start", start)).Success);
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+            DashboardSnapshot dashboard;
+            ServerSnapshot stopped;
+            do
+            {
+                await Task.Delay(100);
+                dashboard = await SendAsync<DashboardSnapshot>(pipeName, "Dashboard");
+                stopped = Assert.Single(dashboard.Servers);
+            } while (stopped.LastCrashAnalysis is null && DateTimeOffset.UtcNow < deadline);
+            Assert.Equal("java.memory", stopped.LastCrashAnalysis?.Code);
+            var offer = Assert.IsType<CrashMemoryOffer>(CrashMemoryAdvice.Recommend(stopped, dashboard.Host, 0));
+            var request = new RamUpdateRequest(definition.Id, 512, offer.ProposedMb, offer.ReportId, offer.CurrentMb);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                SendAsync<OperationResult>(pipeName, "UpdateRam", request with { CrashReportId = Guid.NewGuid() }));
+            Assert.True((await SendAsync<OperationResult>(pipeName, "UpdateRam", request)).Success);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => SendAsync<OperationResult>(pipeName, "UpdateRam", request));
+            var saved = Assert.Single((await SendAsync<DashboardSnapshot>(pipeName, "Dashboard")).Servers);
+            Assert.Equal(ServerState.Crashed, saved.State);
+            Assert.Equal("-Xms512M -Xmx1024M HeapTrial.java", saved.Definition.Arguments);
+            var started = await SendAsync<OperationResult>(pipeName, "Start", start);
+            Assert.True(started.Success, started.Message);
+            var active = Assert.Single((await SendAsync<DashboardSnapshot>(pipeName, "Dashboard")).Servers);
+            Assert.Null(active.LastCrashAnalysis);
+            Assert.Equal(ServerState.Running, active.State);
+            Assert.True((await SendAsync<OperationResult>(pipeName, "Stop", AuthorizedStopRequest(definition.Id, session))).Success);
+            Assert.True((await SendAsync<OperationResult>(pipeName, "ShutdownAgent")).Success);
+            await agent.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            if (!agent.HasExited)
+            {
+                agent.Kill(entireProcessTree: true);
+                await agent.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            await DeleteFixtureRootAsync(root);
+        }
+    }
+
     [Fact(Timeout = 30_000)]
     public async Task Raw_pipe_cannot_remove_or_probe_the_CurseForge_credential()
     {

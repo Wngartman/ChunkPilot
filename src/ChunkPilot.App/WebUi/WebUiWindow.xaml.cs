@@ -10,13 +10,6 @@ using ChunkPilot.App.CreateServerLive;
 using ChunkPilot.Core;
 using ChunkPilot.Infrastructure;
 using Microsoft.Web.WebView2.Core;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
-using ImageSharpImage = SixLabors.ImageSharp.Image;
-using ImageSharpResizeMode = SixLabors.ImageSharp.Processing.ResizeMode;
-using ImageSharpSize = SixLabors.ImageSharp.Size;
 
 namespace ChunkPilot.App.WebUi;
 
@@ -52,6 +45,7 @@ public partial class WebUiWindow : Window
     private readonly AgentClient client;
     private readonly DispatcherTimer refreshTimer;
     private readonly WebUiSnapshotMapper snapshots = new();
+    private long selectionRequest;
     private readonly AgentVanillaCreationGateway creation;
     private readonly AgentPaperCreationGateway paperCreation;
     private readonly AgentManagedLoaderCreationGateway loaderCreation;
@@ -259,7 +253,7 @@ public partial class WebUiWindow : Window
         {
             "www.minecraft.net", "minecraft.net", "help.minecraft.net",
             "docs.papermc.io", "docs.fabricmc.net", "docs.neoforged.net", "docs.minecraftforge.net",
-            "support.modrinth.com", "learn.microsoft.com", "docs.oracle.com", "minecraft.wiki", "starlink.com"
+            "support.modrinth.com", "support.curseforge.com", "learn.microsoft.com", "docs.oracle.com", "minecraft.wiki", "starlink.com"
         };
         if (!allowedHosts.Contains(uri.Host))
             throw new ArgumentException("That help source host is not allowed.");
@@ -634,18 +628,18 @@ public partial class WebUiWindow : Window
                 await viewModel.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
                 return snapshots.Capture(viewModel);
             case "snapshot.selectServer":
-                if (TryServer(parameters, out var selected))
-                {
-                    await InvalidateCurseForgeContentPlanForServerChangeAsync(
-                        selected?.Definition.Id).ConfigureAwait(true);
-                    viewModel.SelectServerCommand.Execute(selected);
-                }
+            {
+                var selected = ResolveServer(parameters, viewModel.Servers, allowDeselect: true);
+                var request = ++selectionRequest;
+                await InvalidateCurseForgeContentPlanForServerChangeAsync(selected?.Definition.Id).ConfigureAwait(true);
+                if (request != selectionRequest)
+                    return snapshots.Capture(viewModel);
+                if (selected is not null)
+                    Select(parameters);
                 else
-                {
-                    await InvalidateCurseForgeContentPlanForServerChangeAsync(null).ConfigureAwait(true);
                     viewModel.NavigateCommand.Execute("Servers");
-                }
                 return snapshots.Capture(viewModel);
+            }
             case "window.drag":
                 DragFromWebUi();
                 return Accepted(method);
@@ -669,6 +663,73 @@ public partial class WebUiWindow : Window
                 Select(parameters);
                 viewModel.OpenServerFolderCommand.Execute(null);
                 break;
+            case "diagnostics.suggestPort":
+            case "diagnostics.scan":
+            case "diagnostics.localConnection":
+            case "diagnostics.applyMemory":
+            {
+                var target = Guid.Parse(RequiredString(parameters, "serverId", 64));
+                if (viewModel.SelectedServer is not { } current || current.Definition.Id != target ||
+                    viewModel.WebUiDetailsServerId != target)
+                    throw new InvalidOperationException("Wait for this server to finish loading, then try again.");
+                if (method == "diagnostics.suggestPort")
+                {
+                    if (current.Definition.GameKind != ServerGameKind.Minecraft ||
+                        current.State is not (ServerState.Stopped or ServerState.Crashed) || current.RootProcessId is > 0)
+                        throw new InvalidOperationException("Stop the server before checking alternative ports.");
+                    var configured = viewModel.Servers.Select(item => item.Definition.Port).Append(viewModel.PropertyPort).ToArray();
+                    var suggestion = await Task.Run(() => DiagnosticsService.SuggestServerPort(configured)).ConfigureAwait(true);
+                    return JsonSerializer.SerializeToNode(new { serverId = target, port = suggestion }, WebUiProtocol.Json);
+                }
+                if (method == "diagnostics.scan")
+                {
+                    var findings = await client.SendAsync<IReadOnlyList<DiagnosticFinding>>("Diagnostics",
+                        new ServerIdRequest(target)).ConfigureAwait(true);
+                    return JsonSerializer.SerializeToNode(new
+                    {
+                        serverId = target,
+                        checks = findings.Count,
+                        findings = findings.Where(item => item.Severity is not FindingSeverity.Pass)
+                            .DistinctBy(item => (item.Code, item.Title)).Take(12).Select(item => new
+                            {
+                                title = new string(SecretRedactor.Redact(item.Title).Take(180).ToArray()),
+                                detail = item.LikelyCause,
+                                articleId = item.Code switch
+                                {
+                                    "server.path" or "launch.working" => "server-folder",
+                                    "launch.executable" => "server-executable",
+                                    "jar.duplicate" => current.Definition.Ecosystem is ServerEcosystem.Paper or
+                                        ServerEcosystem.Spigot or ServerEcosystem.Purpur or ServerEcosystem.Bukkit or ServerEcosystem.Hybrid
+                                        ? "plugin-duplicate" : "mod-duplicate",
+                                    "disk.free" or "disk.unavailable" => "disk-full-or-write-failed",
+                                    _ => TroubleshootingService.GuideFor(item.Code)
+                                }
+                            })
+                    }, WebUiProtocol.Json);
+                }
+                if (method == "diagnostics.localConnection")
+                {
+                    var test = await client.SendAsync<ConnectionTestResult>("ConnectionTest",
+                        new ConnectionTestRequest(target, false)).ConfigureAwait(true);
+                    return JsonSerializer.SerializeToNode(new
+                    {
+                        serverId = target, process = test.ProcessRunning.ToString(), listener = test.PortListening.ToString(),
+                        status = test.MinecraftResponds.ToString(), firewall = test.FirewallAssessment.ToString(),
+                        detail = test.Interpretation
+                    }, WebUiProtocol.Json);
+                }
+                if (!RequiredBool(parameters, "confirmed") || viewModel.IsBusy || viewModel.HasMemoryChanges)
+                    throw new InvalidOperationException("Finish pending edits and confirm the RAM change first.");
+                var change = new RamUpdateRequest(target, current.Definition.MinimumRamMb,
+                    RequiredInt(parameters, "proposedMb", 512, 24576),
+                    Guid.Parse(RequiredString(parameters, "reportId", 64)), RequiredInt(parameters, "currentMb", 512, 24576));
+                if (!CrashMemoryAdvice.Matches(WebUiSnapshotMapper.MemoryOffer(viewModel, current), current.Definition, change))
+                    throw new InvalidOperationException("This memory recommendation changed. Review it again.");
+                var saved = await client.SendAsync<OperationResult>("UpdateRam", change).ConfigureAwait(true);
+                if (!saved.Success) throw new InvalidOperationException(saved.Message);
+                await viewModel.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
+                return JsonSerializer.SerializeToNode(new { serverId = target, maximumRamMb = change.MaximumRamMb }, WebUiProtocol.Json);
+            }
             case "diagnostics.openLogs":
                 Select(parameters);
                 viewModel.OpenLogsFolderCommand.Execute(null);
@@ -846,8 +907,7 @@ public partial class WebUiWindow : Window
             }
             case "console.send":
                 Select(parameters);
-                viewModel.ConsoleCommand = RequiredString(parameters, "command", 2048);
-                await viewModel.SendConsoleCommandCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await viewModel.SendWebUiConsoleCommandAsync(RequiredString(parameters, "command", 2048)).ConfigureAwait(true);
                 break;
             case "workspace.load":
                 await LoadWorkspaceAsync(parameters).ConfigureAwait(true);
@@ -1019,8 +1079,7 @@ public partial class WebUiWindow : Window
                 await viewModel.CancelPackUpdateCommand.ExecuteAsync(null).ConfigureAwait(true);
                 break;
             case "connectivity.copyAddress":
-                if (!TryServer(parameters, out var addressServer) || addressServer is null)
-                    throw new ArgumentException("Select a server first.");
+                var addressServer = ResolveServer(parameters, viewModel.Servers)!;
                 var addressServerId = addressServer.Definition.Id;
                 var storedRouter = viewModel.Dashboard.RouterMappings.FirstOrDefault(item =>
                     item.ServerId == addressServerId);
@@ -1128,8 +1187,9 @@ public partial class WebUiWindow : Window
                 break;
             case "connectivity.firewall.confirm":
                 Select(parameters);
-                if (!RequiredBool(parameters, "confirmed"))
-                    throw new ArgumentException("Windows Firewall access requires deliberate confirmation.");
+                if (!RequiredBool(parameters, "confirmed") || !viewModel.ShowsFirewallConsent ||
+                    viewModel.FirewallAccess.ServerId != viewModel.SelectedServer?.Definition.Id)
+                    throw new ArgumentException("Review Windows Firewall access for this server again.");
                 await viewModel.ConfirmFirewallAccessCommand.ExecuteAsync(null).ConfigureAwait(true);
                 break;
             case "connectivity.firewall.cancelConsent":
@@ -2213,9 +2273,8 @@ public partial class WebUiWindow : Window
             ?? throw new ArgumentException("Choose an exact Minecraft version before selecting server files.");
         if (version.HasServerDownload)
             throw new ArgumentException("This version already has an official Mojang server download; user-supplied files are not needed.");
-        if (version.RequiredJavaMajor is null || !version.LaunchProfile.IsResolved)
-            throw new ArgumentException(
-                "ChunkPilot has not established a safe Java and launch profile for this historical version.");
+        if (!version.AcceptsHistoricalJar)
+            throw new ArgumentException("This version has no managed historical server profile.");
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = $"Choose your Minecraft {version.VersionId} dedicated-server JAR",
@@ -2274,6 +2333,8 @@ public partial class WebUiWindow : Window
                 supportReason = option.SupportReason,
                 selectable = option.IsSelectable,
                 hasServerArtifact = option.HasServerDownload,
+                historicalServerId = option.AcceptsHistoricalJar
+                    ? HistoricalServerProfiles.ForClient(option.VersionId)?.ServerId : null,
                 artifactSize = option.ServerSizeBytes,
                 hasIntegrityMetadata = !string.IsNullOrWhiteSpace(option.ServerSha1) && option.ServerSizeBytes is > 0,
                 launchProfile = new
@@ -2616,8 +2677,8 @@ public partial class WebUiWindow : Window
         UserSuppliedServerArtifact? suppliedArtifact = null;
         if (!string.IsNullOrWhiteSpace(legacyToken))
         {
-            if (version.HasServerDownload)
-                throw new ArgumentException("The selected version uses its official Mojang server artifact.");
+            if (!version.AcceptsHistoricalJar || parameters["experimentalAccepted"]?.GetValue<bool>() is not true)
+                throw new ArgumentException("Review and acknowledge this historical server before creation.");
             suppliedArtifact = await legacyArtifactTokens.ConsumeAsync(
                 version.VersionId, legacyToken, cancellationToken).ConfigureAwait(true);
         }
@@ -3218,28 +3279,14 @@ public partial class WebUiWindow : Window
 
         await using var source = new FileStream(dialog.FileName, FileMode.Open, FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var info = await ImageSharpImage.IdentifyAsync(source).ConfigureAwait(true)
-            ?? throw new InvalidDataException("The selected file did not contain a readable image.");
-        if (info.Width <= 0 || info.Height <= 0 || (long)info.Width * info.Height > 40_000_000)
-            throw new InvalidDataException("Choose an image with fewer than 40 million pixels.");
-        source.Position = 0;
-        using var image = await ImageSharpImage.LoadAsync<Rgba32>(new SixLabors.ImageSharp.Formats.DecoderOptions { MaxFrames = 1 }, source).ConfigureAwait(true);
-        image.Mutate(context =>
+        var preview = await Task.Run(() =>
         {
-            context.AutoOrient();
-            if (image.Width > 256 || image.Height > 256)
-                context.Resize(new ResizeOptions
-                {
-                    Size = new ImageSharpSize(256, 256),
-                    Mode = ImageSharpResizeMode.Max,
-                    Sampler = KnownResamplers.Lanczos3
-                });
-        });
-        await using var preview = new MemoryStream();
-        await image.SaveAsync(preview, new PngEncoder()).ConfigureAwait(true);
+            using var image = ServerImage.Decode(source, thumbnail: 256);
+            return image.EncodePng();
+        }).ConfigureAwait(true);
         if (viewModel.SelectedServer?.Definition.Id != server.Id)
             throw new InvalidOperationException("The selected server changed while the image was opening. The new server was not modified.");
-        return JsonSerializer.SerializeToNode(iconEdits.Select(server, preview.ToArray(), Path.GetFileName(dialog.FileName)), WebUiProtocol.Json)!;
+        return JsonSerializer.SerializeToNode(iconEdits.Select(server, preview, Path.GetFileName(dialog.FileName)), WebUiProtocol.Json)!;
     }
 
     private async Task InstallAppearanceIconAsync(ServerSnapshot server, string base64, string? expectedIconSha256 = null)
@@ -3404,17 +3451,19 @@ public partial class WebUiWindow : Window
 
     private void Select(JsonObject parameters)
     {
-        if (TryServer(parameters, out var server))
-            viewModel.SelectServerCommand.Execute(server);
+        var server = ResolveServer(parameters, viewModel.Servers)!;
+        viewModel.SelectServerCommand.Execute(server);
     }
 
-    private bool TryServer(JsonObject parameters, out ServerSnapshot? server)
+    internal static ServerSnapshot? ResolveServer(JsonObject parameters, IEnumerable<ServerSnapshot> servers,
+        bool allowDeselect = false)
     {
-        var text = OptionalString(parameters, "serverId", 64);
-        server = Guid.TryParse(text, out var id)
-            ? viewModel.Servers.FirstOrDefault(item => item.Definition.Id == id)
-            : viewModel.SelectedServer;
-        return server is not null;
+        if (allowDeselect && parameters.TryGetPropertyValue("serverId", out var value) && value is null)
+            return null;
+        if (!Guid.TryParse(RequiredString(parameters, "serverId", 64), out var id) || id == Guid.Empty)
+            throw new ArgumentException("Select a valid server.");
+        return servers.FirstOrDefault(item => item.Definition.Id == id)
+            ?? throw new InvalidOperationException("That server is no longer available. Refresh the server list.");
     }
 
     private static JsonNode Accepted(string method) =>

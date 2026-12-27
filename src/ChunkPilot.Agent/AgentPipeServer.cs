@@ -1525,10 +1525,11 @@ public sealed class AgentPipeServer
             case "ConnectionTest":
             {
                 var input = Deserialize<ConnectionTestRequest>(request);
-                var dashboard = await supervisor.DashboardAsync(cancellationToken).ConfigureAwait(false);
-                var snapshot = dashboard.Servers.First(server => server.Definition.Id == input.ServerId);
+                var managed = supervisor.Get(input.ServerId);
+                await managed.RefreshConnectionEvidenceAsync(cancellationToken).ConfigureAwait(false);
+                var snapshot = managed.Snapshot(consoleLines: 0);
                 return JsonSerializer.SerializeToElement(
-                    await connectionTests.TestAsync(snapshot, dashboard.Host.LanAddress, input.IncludeExternalProbe, cancellationToken)
+                    await connectionTests.TestAsync(snapshot, supervisor.SampleHost().LanAddress, input.IncludeExternalProbe, cancellationToken)
                         .ConfigureAwait(false),
                     ProtocolJson.Options);
             }
@@ -1540,7 +1541,16 @@ public sealed class AgentPipeServer
                     throw new InvalidOperationException("Wait for the current server transition before changing memory allocation.");
                 if (MemoryAllocationPolicy.ValidatePair(input.MinimumRamMb, input.MaximumRamMb) is { } memoryProblem)
                     throw new ArgumentException(memoryProblem);
-                var host = (await supervisor.DashboardAsync(cancellationToken).ConfigureAwait(false)).Host;
+                var host = supervisor.SampleHost();
+                if (input.CrashReportId is not null || input.ExpectedMaximumMb is not null)
+                {
+                    var activeLimits = supervisor.Definitions.Where(item => item.Id != input.ServerId &&
+                        supervisor.Get(item.Id).State is not (ServerState.Stopped or ServerState.Crashed))
+                        .Sum(item => item.MaximumRamMb);
+                    var offer = CrashMemoryAdvice.Recommend(managed.Snapshot(0), host, activeLimits);
+                    if (!CrashMemoryAdvice.Matches(offer, managed.Definition, input))
+                        throw new InvalidOperationException("Server state or available memory changed. Review the current recommendation.");
+                }
                 var totalConfigured = supervisor.Definitions.Where(item => item.Id != input.ServerId).Sum(item => item.MaximumRamMb)
                                       + input.MaximumRamMb;
                 var warnings = RamRecommendationCalculator.Validate(
@@ -1810,7 +1820,7 @@ public sealed class AgentPipeServer
             {
                 var input = Deserialize<ServerIdRequest>(request);
                 return JsonSerializer.SerializeToElement(
-                    await diagnostics.AnalyzeAsync(supervisor.Get(input.ServerId).Definition, cancellationToken).ConfigureAwait(false),
+                    await diagnostics.AnalyzeAsync(supervisor.Get(input.ServerId).Snapshot(250), cancellationToken).ConfigureAwait(false),
                     ProtocolJson.Options);
             }
             case "Troubleshoot":

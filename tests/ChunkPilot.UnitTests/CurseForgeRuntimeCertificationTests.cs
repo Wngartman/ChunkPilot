@@ -2356,6 +2356,16 @@ public sealed class CurseForgeRuntimeCertificationTests
         Assert.True(process.HasExited);
     }
 
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(0x00080000u, false)] // Request flag alone is not the shell's per-item transfer flag.
+    [InlineData(0x80u, true)]
+    [InlineData(0x82u, true)]
+    public void SilentCleanupVetoesDirectDeletionBeforeTransfer(uint flags, bool mayRecycle)
+    {
+        Assert.Equal(mayRecycle, SilentWindowsCertificationRecycleBin.CheckDeleteFlags(flags) == 0);
+    }
+
     [Fact]
     public void RealWindowsRecycleAdapterMovesIsolatedTinyDirectoryWhenExplicitlyEnabled()
     {

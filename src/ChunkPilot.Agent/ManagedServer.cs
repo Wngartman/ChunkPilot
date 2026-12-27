@@ -14,6 +14,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
 {
     internal static readonly TimeSpan ManualStopGateDeadline = TimeSpan.FromSeconds(10);
     private readonly SemaphoreSlim operationGate = new(1, 1);
+    private readonly SemaphoreSlim consoleLogGate = new(1, 1);
     private readonly object processGate = new();
     private readonly LifecycleStateMachine lifecycle = new();
     private readonly BoundedConsoleBuffer console;
@@ -21,7 +22,6 @@ public sealed partial class ManagedServer : IAsyncDisposable
     private readonly MinecraftStatusClient statusClient;
     private readonly ChunkPilotStore store;
     private readonly AppDataPaths paths;
-    private readonly JarInventoryService? jarInventory;
     private readonly CertificationUpdateFaultInjector? certificationUpdateFaults;
     private readonly ILogger<ManagedServer> logger;
     private readonly List<StatisticsSample> samples = [];
@@ -87,7 +87,6 @@ public sealed partial class ManagedServer : IAsyncDisposable
         AppDataPaths paths,
         ILogger<ManagedServer> logger,
         int consoleCapacity = 5_000,
-        JarInventoryService? jarInventory = null,
         AutostartMode autostartMode = AutostartMode.Never,
         CertificationUpdateFaultInjector? certificationUpdateFaults = null)
     {
@@ -97,7 +96,6 @@ public sealed partial class ManagedServer : IAsyncDisposable
         this.store = store;
         this.paths = paths;
         this.logger = logger;
-        this.jarInventory = jarInventory;
         this.certificationUpdateFaults = certificationUpdateFaults;
         this.autostartMode = autostartMode is AutostartMode.AgentStart or AutostartMode.WindowsLoginWithDelay
             ? autostartMode
@@ -423,7 +421,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 : LifecycleIntentKind.SafeRestart;
             Interlocked.Increment(ref lifecycleGeneration);
             lifecycle.TransitionTo(ServerState.Restarting);
-            var save = await SaveCoreAsync(transitionState: false, cancellationToken).ConfigureAwait(false);
+            var save = await PrepareForGracefulStopAsync(transitionState: false, cancellationToken).ConfigureAwait(false);
             if (!save.Success)
             {
                 UpdateStartupProgress(progressAttempt.Value, ServerStartupStage.Failed, save.Message);
@@ -432,7 +430,9 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 return save;
             }
             UpdateStartupProgress(progressAttempt.Value, ServerStartupStage.RestartStopping,
-                "Save was confirmed. Waiting for the owned server to stop.");
+                GameServerRuntimeProfiles.SavesOnStopOnly(Definition)
+                    ? "Waiting for the Alpha server to save and stop."
+                    : "Save was confirmed. Waiting for the owned server to stop.");
             var stop = await StopCoreAsync(saveFirst: false, cancellationToken).ConfigureAwait(false);
             if (!stop.Success)
             {
@@ -908,7 +908,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 lastIntent = LifecycleIntentKind.SafeRestart;
                 Interlocked.Increment(ref lifecycleGeneration);
                 lifecycle.TransitionTo(ServerState.Restarting);
-                var save = await SaveCoreAsync(transitionState: false, cancellationToken).ConfigureAwait(false);
+                var save = await PrepareForGracefulStopAsync(transitionState: false, cancellationToken).ConfigureAwait(false);
                 if (!save.Success)
                 {
                     SafeTransition(ServerState.Running);
@@ -1296,6 +1296,9 @@ public sealed partial class ManagedServer : IAsyncDisposable
         }
         lifecycle.TransitionTo(ServerState.Starting);
         lastStartReachedReadiness = false;
+        lastCrashAnalysis = null;
+        lock (failureGate)
+            startupFailure = null;
         connectionEvidence = connectionEvidence with { Listener = new(), AtLaunch = new() };
         if (!File.Exists(Definition.Executable))
         {
@@ -1344,8 +1347,6 @@ public sealed partial class ManagedServer : IAsyncDisposable
 
         intentionalStop = false;
         lastError = "";
-        lock (failureGate)
-            startupFailure = null;
         // Nobody is connected to a server that has not started yet. Carrying the previous run's set
         // forward would show players as online who are not.
         ClearOnlinePlayers();
@@ -1372,6 +1373,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
         Process newProcess;
         var launchBinding = await ServerConnectionObserver.ReadSavedAsync(Definition, new SafeFileService(paths), cancellationToken).ConfigureAwait(false);
         connectionEvidence = new() { Saved = launchBinding, AtLaunch = launchBinding };
+        var launchedAt = DateTimeOffset.Now;
         try
         {
             ownedProcess = OwnedServerProcess.Start(startInfo);
@@ -1395,7 +1397,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
             samples.Clear();
         statistics.BeginProcessAttempt(newProcess.Id);
         lastPersistedStatistics = DateTimeOffset.MinValue;
-        startedAt = DateTimeOffset.Now;
+        startedAt = launchedAt;
         try
         {
             await store.UpsertProcessIdentityAsync(new ProcessIdentity
@@ -1425,8 +1427,13 @@ public sealed partial class ManagedServer : IAsyncDisposable
 
         try
         {
-            await attemptReadiness.Task.WaitAsync(TimeSpan.FromSeconds(Math.Max(5, Definition.StartupTimeoutSeconds)), cancellationToken)
-                .ConfigureAwait(false);
+            if (!await attemptReadiness.Task.WaitAsync(TimeSpan.FromSeconds(Math.Max(5, Definition.StartupTimeoutSeconds)), cancellationToken)
+                    .ConfigureAwait(false))
+            {
+                // Early Alpha keeps the console alive after world generation fails.
+                SafeTransition(ServerState.Unresponsive);
+                return OperationResult.Fail(LastStartupFailure());
+            }
             lifecycle.TransitionTo(ServerState.Running);
             hasStartedSuccessfully = true;
             lastStartReachedReadiness = true;
@@ -1460,8 +1467,15 @@ public sealed partial class ManagedServer : IAsyncDisposable
         }
     }
 
+    private Task<OperationResult> PrepareForGracefulStopAsync(bool transitionState, CancellationToken cancellationToken) =>
+        GameServerRuntimeProfiles.SavesOnStopOnly(Definition)
+            ? Task.FromResult(OperationResult.Ok("Alpha 0.1.0 saves during shutdown."))
+            : SaveCoreAsync(transitionState, cancellationToken);
+
     private async Task<OperationResult> SaveCoreAsync(bool transitionState, CancellationToken cancellationToken)
     {
+        if (GameServerRuntimeProfiles.SavesOnStopOnly(Definition))
+            return OperationResult.Fail("This Alpha server saves only at shutdown. Stop the server before making a backup.");
         if (transitionState)
             lifecycle.TransitionTo(ServerState.Saving);
         saveConfirmation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1531,7 +1545,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
     {
         if (saveFirst && State is ServerState.Running or ServerState.Restarting)
         {
-            var save = await SaveCoreAsync(transitionState: State == ServerState.Running, cancellationToken).ConfigureAwait(false);
+            var save = await PrepareForGracefulStopAsync(transitionState: State == ServerState.Running, cancellationToken).ConfigureAwait(false);
             if (!save.Success)
                 return OperationResult.Fail($"Safe stop was cancelled because save was not confirmed: {save.Message}");
         }
@@ -1667,16 +1681,36 @@ public sealed partial class ManagedServer : IAsyncDisposable
         TaskCompletionSource<bool> attemptReadiness,
         CancellationToken cancellationToken)
     {
+        var batch = new StringBuilder();
+        var logDate = DateTime.Today;
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                // Coalesce buffered bursts, but publish a quiet stream's last line before waiting.
+                var read = reader.ReadLineAsync(cancellationToken);
+                if (!read.IsCompleted && batch.Length != 0)
+                    await FlushLogAsync().ConfigureAwait(false);
+                var line = await read.ConfigureAwait(false);
                 if (line is null)
                     break;
                 ObserveStartupOutput(attemptReadiness, line);
                 console.Add(streamName, line);
-                await AppendRollingLogAsync(streamName, line, cancellationToken).ConfigureAwait(false);
+                var now = DateTimeOffset.Now;
+                if (now.Date != logDate)
+                {
+                    if (batch.Length != 0)
+                        await FlushLogAsync().ConfigureAwait(false);
+                    logDate = now.Date;
+                }
+                batch.AppendLine($"{now:O} [{streamName}] {line}");
+                if (batch.Length >= 16 * 1024)
+                    await FlushLogAsync().ConfigureAwait(false);
+                if (!attemptReadiness.Task.IsCompleted && GameServerRuntimeProfiles.IsAlphaWorldFailure(Definition, line))
+                {
+                    RecordStartupFailure("Alpha failed during startup. Stop the server and keep this world separate. Try a fresh world or restore a compatible backup.", 350);
+                    attemptReadiness.TrySetResult(false);
+                }
                 if (Regex.IsMatch(line, Definition.ReadinessPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                     attemptReadiness.TrySetResult(true);
                 if (GameServerRuntimeProfiles.IsSaveConfirmation(Definition, line))
@@ -1684,11 +1718,13 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 if (GameServerRuntimeProfiles.For(Definition).TracksMinecraftJoinLeaveLines)
                     TrackPlayerPresence(line);
                 OfferToObservers(line);
+                if (TroubleshootingService.IsChat(line)) continue;
                 if (line.Contains("OutOfMemoryError", StringComparison.OrdinalIgnoreCase))
-                    RecordStartupFailure("Java ran out of memory while starting. Increase the server memory limit or reduce its workload.", 300);
-                if (line.Contains("FAILED TO BIND TO PORT", StringComparison.OrdinalIgnoreCase) ||
-                    line.Contains("Address already in use", StringComparison.OrdinalIgnoreCase))
+                    RecordStartupFailure("Java reported a memory allocation failure. Check the failure type in Overview before changing RAM.", 300);
+                if (line.Contains("Address already in use", StringComparison.OrdinalIgnoreCase))
                     RecordStartupFailure($"Port {Definition.Port} is already in use. Stop the other server or choose another port.", 400);
+                else if (line.Contains("FAILED TO BIND TO PORT", StringComparison.OrdinalIgnoreCase))
+                    RecordStartupFailure($"The server could not bind port {Definition.Port}. Check the local address and other listeners.", 350);
                 else if (KnownStartupFailure(line) is { } known)
                     RecordStartupFailure(known, 250);
             }
@@ -1697,6 +1733,18 @@ public sealed partial class ManagedServer : IAsyncDisposable
         catch (IOException exception)
         {
             logger.LogWarning(exception, "Console stream ended for {Server}", Definition.Name);
+        }
+        finally
+        {
+            if (batch.Length != 0)
+                await FlushLogAsync().ConfigureAwait(false);
+        }
+
+        async Task FlushLogAsync()
+        {
+            var text = batch.ToString();
+            batch.Clear();
+            await AppendRollingLogAsync(logDate, text).ConfigureAwait(false);
         }
     }
 
@@ -2111,20 +2159,24 @@ public sealed partial class ManagedServer : IAsyncDisposable
         detachedIdentity = null;
     }
 
-    private async Task AppendRollingLogAsync(string streamName, string line, CancellationToken cancellationToken)
+    private async Task AppendRollingLogAsync(DateTime date, string text)
     {
+        // Both redirected streams append to one daily file. Finish already-read data even on stop.
+        await consoleLogGate.WaitAsync().ConfigureAwait(false);
         try
         {
             var directory = Path.Combine(paths.Logs, "Console");
             Directory.CreateDirectory(directory);
-            var path = Path.Combine(directory, $"{Definition.Id:N}-{DateTime.Now:yyyyMMdd}.log");
-            await File.AppendAllTextAsync(path,
-                $"{DateTimeOffset.Now:O} [{streamName}] {line}{Environment.NewLine}",
-                Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            var path = Path.Combine(directory, $"{Definition.Id:N}-{date:yyyyMMdd}.log");
+            await File.AppendAllTextAsync(path, text, Encoding.UTF8).ConfigureAwait(false);
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(exception, "Could not append console log for {Server}", Definition.Name);
+        }
+        finally
+        {
+            consoleLogGate.Release();
         }
     }
 
@@ -2328,7 +2380,8 @@ public sealed partial class ManagedServer : IAsyncDisposable
         {
             var evidence = new List<CrashEvidenceInput>();
             var consoleText = string.Join(Environment.NewLine,
-                console.Snapshot(500).Select(line => $"{line.Stream}: {line.Text}"));
+                console.Snapshot(500).Where(line => startedAt is null || line.Timestamp >= startedAt)
+                    .Select(line => $"{line.Stream}: {line.Text}"));
             if (!string.IsNullOrWhiteSpace(consoleText))
                 evidence.Add(new CrashEvidenceInput("Console tail", consoleText));
 
@@ -2340,25 +2393,6 @@ public sealed partial class ManagedServer : IAsyncDisposable
                 await AddKnownEvidenceAsync(evidence, "Crash report", crashReport, cancellationToken).ConfigureAwait(false);
             if (FindNewestEvidenceFile("logs", "*.log", "latest.log", "debug.log") is { } loaderLog)
                 await AddKnownEvidenceAsync(evidence, "Loader log", loaderLog, cancellationToken).ConfigureAwait(false);
-
-            if (jarInventory is not null)
-            {
-                try
-                {
-                    var inventoryText = string.Join(Environment.NewLine, jarInventory.Inventory(Definition)
-                        .Take(200)
-                        .Select(item =>
-                            $"{item.Id} {item.Version}; {(item.Enabled ? "enabled" : "disabled")}; " +
-                            $"{item.Compatibility}: {item.CompatibilityReason}"));
-                    if (!string.IsNullOrWhiteSpace(inventoryText))
-                        evidence.Add(new CrashEvidenceInput("Add-on inventory", inventoryText));
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
-                {
-                    if (logger.IsEnabled(LogLevel.Debug))
-                        logger.LogDebug(exception, "Crash analysis could not inspect the add-on inventory for {Server}", Definition.Name);
-                }
-            }
 
             var java = await store.GetJavaAssignmentAsync(Definition.Id, cancellationToken).ConfigureAwait(false);
             string operationName;
@@ -2372,6 +2406,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
             var report = CrashAnalysisService.Analyze(new CrashAnalysisInput
             {
                 ServerId = Definition.Id,
+                HeapLimitMb = Definition.MaximumRamMb,
                 ExitCode = exitCode,
                 ConfiguredPort = Definition.Port,
                 ReachedReadiness = lastStartReachedReadiness,
@@ -2431,7 +2466,8 @@ public sealed partial class ManagedServer : IAsyncDisposable
         {
             var root = Path.GetFullPath(Definition.RootPath);
             var path = Path.GetFullPath(Path.Combine(root, relativePath));
-            if (!IsSafeEvidencePath(root, path) || !File.Exists(path))
+            if (!IsSafeEvidencePath(root, path) || !File.Exists(path) ||
+                startedAt is { } start && File.GetLastWriteTimeUtc(path) < start.UtcDateTime)
                 return null;
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete, 16 * 1024,
@@ -2562,6 +2598,7 @@ public sealed partial class ManagedServer : IAsyncDisposable
         process?.Dispose();
         ownedProcess?.Dispose();
         operationGate.Dispose();
+        consoleLogGate.Dispose();
         lifetime.Dispose();
     }
 

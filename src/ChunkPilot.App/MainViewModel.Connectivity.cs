@@ -184,14 +184,16 @@ public sealed partial class MainViewModel
         if (SelectedServer is null)
             return;
         var serverId = SelectedServer.Definition.Id;
-        ClaimRouterMappingUpdate();
+        var sequence = ClaimRouterMappingUpdate();
         ShowsDirectInternetConsent = false;
         await RunBusyAsync("Checking your router…", async () =>
         {
-            RouterMapping = TrackPublicConnectivity(await client.SendAsync<RouterMappingState>(
+            var state = await client.SendAsync<RouterMappingState>(
                 "CheckRouterMapping",
                 ConnectivityRequest(serverId, PublicConnectivityOperation.CheckRouterCapability))
-                .ConfigureAwait(true));
+                .ConfigureAwait(true);
+            if (!ApplyRouterResult(state, serverId, sequence))
+                return;
             if (RouterMapping.Phase == RouterMappingPhase.Supported && !RouterMapping.Enabled)
             {
                 // The router can do it. Nothing has changed yet: opening the confirmation is the only
@@ -211,20 +213,25 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task ConfirmDirectInternetAsync()
     {
-        if (SelectedServer is null)
+        if (SelectedServer is null || !ShowsDirectInternetConsent ||
+            RouterMapping.ServerId != SelectedServer.Definition.Id ||
+            RouterMapping.InternalPort != SelectedServer.Definition.Port ||
+            RouterMapping.Phase != RouterMappingPhase.Supported || RouterMapping.Enabled)
             return;
         var serverId = SelectedServer.Definition.Id;
-        ClaimRouterMappingUpdate();
+        var sequence = ClaimRouterMappingUpdate();
         ShowsDirectInternetConsent = false;
         await RunBusyAsync("Asking your router to open the port…", async () =>
         {
-            RouterMapping = TrackPublicConnectivity(await client.SendAsync<RouterMappingState>(
+            var state = await client.SendAsync<RouterMappingState>(
                 "EnableRouterMapping", new EnableRouterMappingRequest(serverId, true)
                 {
                     Session = uiSession,
                     ExpectedLease = LeaseFor(serverId),
                     ConnectivityOperation = PublicConnectivityOperation.EnableRouterMapping
-                }).ConfigureAwait(true));
+                }).ConfigureAwait(true);
+            if (!ApplyRouterResult(state, serverId, sequence))
+                return;
             StatusMessage = DirectInternetPresentation.Title(RouterMapping);
         }, failureAction: "Router setup failed").ConfigureAwait(true);
     }
@@ -242,14 +249,16 @@ public sealed partial class MainViewModel
         if (SelectedServer is null)
             return;
         var serverId = SelectedServer.Definition.Id;
-        ClaimRouterMappingUpdate();
+        var sequence = ClaimRouterMappingUpdate();
         ShowsDirectInternetConsent = false;
         await RunBusyAsync("Undoing the router setup…", async () =>
         {
-            RouterMapping = TrackPublicConnectivity(await client.SendAsync<RouterMappingState>(
+            var state = await client.SendAsync<RouterMappingState>(
                 "DisableRouterMapping",
                 ConnectivityRequest(serverId, PublicConnectivityOperation.DisableRouterMapping))
-                .ConfigureAwait(true));
+                .ConfigureAwait(true);
+            if (!ApplyRouterResult(state, serverId, sequence))
+                return;
             StatusMessage = DirectInternetPresentation.Title(RouterMapping);
         }, failureAction: "Turning off Direct internet failed").ConfigureAwait(true);
     }
@@ -260,10 +269,13 @@ public sealed partial class MainViewModel
         if (SelectedServer is null)
             return;
         var serverId = SelectedServer.Definition.Id;
-        RouterMapping = TrackPublicConnectivity(await client.SendAsync<RouterMappingState>(
+        var sequence = ClaimRouterMappingUpdate();
+        var state = await client.SendAsync<RouterMappingState>(
             "CancelRouterMapping",
             ConnectivityRequest(serverId, PublicConnectivityOperation.CancelRouterMapping))
-            .ConfigureAwait(true));
+            .ConfigureAwait(true);
+        if (!ApplyRouterResult(state, serverId, sequence))
+            return;
         StatusMessage = "Router setup cancelled.";
     }
 
@@ -303,13 +315,15 @@ public sealed partial class MainViewModel
         if (SelectedServer is null)
             return;
         var serverId = SelectedServer.Definition.Id;
-        ClaimRouterMappingUpdate();
+        var sequence = ClaimRouterMappingUpdate();
         await RunBusyAsync("Closing the router port…", async () =>
         {
-            RouterMapping = TrackPublicConnectivity(await client.SendAsync<RouterMappingState>(
+            var state = await client.SendAsync<RouterMappingState>(
                 "RetryRouterMapping",
                 ConnectivityRequest(serverId, PublicConnectivityOperation.RetryRouterMapping))
-                .ConfigureAwait(true));
+                .ConfigureAwait(true);
+            if (!ApplyRouterResult(state, serverId, sequence))
+                return;
             StatusMessage = DirectInternetPresentation.Title(RouterMapping);
         }, failureAction: "Closing the router port failed").ConfigureAwait(true);
     }
@@ -323,7 +337,37 @@ public sealed partial class MainViewModel
     /// Commands claim the slot before they call, so a slower earlier read is discarded instead of
     /// resurrecting a mapping that no longer exists.
     /// </remarks>
-    private void ClaimRouterMappingUpdate() => Interlocked.Increment(ref routerMappingSequence);
+    private int ClaimRouterMappingUpdate() => Interlocked.Increment(ref routerMappingSequence);
+
+    partial void OnSelectedServerChanging(ServerSnapshot? oldValue, ServerSnapshot? newValue)
+    {
+        if (oldValue?.Definition.Id == newValue?.Definition.Id &&
+            oldValue?.Definition.Port == newValue?.Definition.Port)
+            return;
+        ForgetConnectivityConsent();
+        RouterMapping = RouterMappingState.Off(newValue?.Definition.Id ?? Guid.Empty, newValue?.Definition.Port ?? 0);
+        FirewallAccess = new WindowsFirewallState { ServerId = newValue?.Definition.Id ?? Guid.Empty };
+        ExternalReachability = new ExternalReachabilityState { ServerId = newValue?.Definition.Id ?? Guid.Empty };
+    }
+
+    partial void OnSelectedNetworkModeChanged(NetworkMode value) => ForgetConnectivityConsent();
+
+    private void ForgetConnectivityConsent()
+    {
+        ClaimRouterMappingUpdate();
+        ShowsDirectInternetConsent = false;
+        DirectInternetConsentPoints = [];
+        ShowsFirewallConsent = false;
+    }
+
+    private bool ApplyRouterResult(RouterMappingState state, Guid serverId, int sequence)
+    {
+        if (state.ServerId != serverId || SelectedServer?.Definition.Id != serverId ||
+            Volatile.Read(ref routerMappingSequence) != sequence)
+            return false;
+        RouterMapping = TrackPublicConnectivity(state);
+        return true;
+    }
 
     private int routerMappingSequence;
 
@@ -334,14 +378,11 @@ public sealed partial class MainViewModel
             return;
         var serverId = SelectedServer.Definition.Id;
         var sequence = Volatile.Read(ref routerMappingSequence);
-        var state = TrackPublicConnectivity(await client.SendAsync<RouterMappingState>(
+        var state = await client.SendAsync<RouterMappingState>(
             "GetRouterMapping",
             ConnectivityRequest(serverId, PublicConnectivityOperation.ReadRouterState))
-            .ConfigureAwait(true));
-        if (Volatile.Read(ref routerMappingSequence) != sequence ||
-            SelectedServer?.Definition.Id != serverId)
-            return;
-        RouterMapping = state;
+            .ConfigureAwait(true);
+        ApplyRouterResult(state, serverId, sequence);
     }
 }
 

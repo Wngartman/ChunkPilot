@@ -1,6 +1,6 @@
 # Database migrations
 
-Schema version 5 is an additive migration applied with `CREATE TABLE IF NOT EXISTS` and `PRAGMA user_version=5`.
+ChunkPilot 1.0.2 retains schema **6** from 1.0.1. This release requires no database conversion. The store initializes missing tables and indexes transactionally and records `PRAGMA user_version=6`.
 
 It preserves servers, activity, backups, schedules, settings, EULA records, operations, statistics, instance history, update sources, update history, version snapshots, update preferences, and rollback history from 1.0-1.2.
 

@@ -34,9 +34,20 @@ public static class OwnedAutomationProgramRunner
                 await output.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false),
                 await error.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false));
         }
+        catch (OperationCanceledException)
+        {
+            await job.TerminateRemainingAndProveEmptyAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            // HasExited can report an exit code before Windows signals the retained process handle.
+            if (!owned.Process.WaitForExit(10_000))
+                throw new TimeoutException("Windows did not finish closing the automation process.");
+            throw;
+        }
         finally
         {
-            try { await job.TerminateRemainingAndProveEmptyAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false); }
+            try
+            {
+                await job.TerminateRemainingAndProveEmptyAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
             finally
             {
                 await reads.CancelAsync().ConfigureAwait(false);

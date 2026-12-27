@@ -1,10 +1,10 @@
 # CurseForge credential delivery
 
-Status date: 2026-09-15
+Status date: 2026-12-27
 
 ## Production decision
 
-**Public 1.0.1 retains personal setup. The private application service is deployed for acceptance testing, not activated in the release.**
+**Public 1.0.2 retains personal setup. The private application service is deployed for acceptance testing, not activated in the release.**
 
 The service is live at `https://chunkpilot-curseforge-service.chunkpilot-reachability.workers.dev`.
 The owner's application key exists only in its encrypted Worker secret binding. Fresh native checks
@@ -24,7 +24,7 @@ Workers Paid, which starts at $5/month plus possible usage charges. No billing c
 development task. A temporary Free-plan deployment supports metadata and the verified small-pack case while the owner
 decides on hosting capacity. It must not be described as large-pack certified.
 
-The 1.0.1 public-client model retains optional personal setup: the user enters their own approved
+The 1.0.2 public-client model retains optional personal setup: the user enters their own approved
 CurseForge API access in a native password window. ChunkPilot validates it against the official API and
 stores it with Windows DPAPI CurrentUser protection. Settings > General > Set up CurseForge is always
 reachable; unavailable CurseForge discovery also offers the same entry. This does not distribute the

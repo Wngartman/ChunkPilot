@@ -46,8 +46,29 @@ public static class GameServerRuntimeProfiles
     public static GameServerRuntimeProfile For(ServerDefinition definition) =>
         definition.GameKind == ServerGameKind.Terraria ? Terraria : Minecraft;
 
+    // Alpha server 0.1.0 only persists chunks during a graceful stop. It has no save-all command.
+    public static bool SavesOnStopOnly(ServerDefinition definition) =>
+        definition.GameKind == ServerGameKind.Minecraft && definition.Ecosystem == ServerEcosystem.Vanilla &&
+        definition.MinecraftVersion.Equals("a1.0.15", StringComparison.OrdinalIgnoreCase) &&
+        definition.SaveCommand == "save-all flush" && definition.StopCommand == "stop" &&
+        string.IsNullOrWhiteSpace(definition.SaveConfirmationPattern);
+
+    public static bool IsAlphaWorldFailure(ServerDefinition definition, string line) =>
+        definition.GameKind == ServerGameKind.Minecraft && definition.Ecosystem == ServerEcosystem.Vanilla &&
+        definition.MinecraftVersion.StartsWith('a') && HistoricalServerProfiles.ForClient(definition.MinecraftVersion) is not null &&
+        line.StartsWith("java.lang.ClassCastException: ", StringComparison.Ordinal) &&
+        line.Contains(" cannot be cast to ", StringComparison.Ordinal);
+
     public static bool IsSaveConfirmation(ServerDefinition definition, string line)
     {
+        if (definition.GameKind == ServerGameKind.Minecraft && definition.Ecosystem == ServerEcosystem.Vanilla &&
+            string.IsNullOrWhiteSpace(definition.SaveConfirmationPattern) &&
+            HistoricalServerProfiles.ForClient(definition.MinecraftVersion) is not null)
+        {
+            // A chat message containing the same words must never confirm a pending save.
+            return Regex.IsMatch(line, @"^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} )?\[INFO\] CONSOLE: Save complete\.\s*$",
+                RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        }
         var pattern = string.IsNullOrWhiteSpace(definition.SaveConfirmationPattern)
             ? For(definition).SaveConfirmationPattern
             : definition.SaveConfirmationPattern;

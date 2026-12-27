@@ -12,6 +12,7 @@ export interface MetricSample {
 
 export type CrashConfidence = 'Unknown' | 'Possible' | 'HighlyLikely' | 'Confirmed';
 export interface CrashAnalysis {
+  memoryOffer?: { reportId: string; currentMb: number; proposedMb: number; availableMb: number } | null;
   reportId: string;
   analyzedAt: string;
   exitCode: number | null;
@@ -455,7 +456,7 @@ export type BridgeMethod =
   | 'window.drag' | 'window.minimize' | 'window.toggleMaximize' | 'window.close'
   | 'servers.start' | 'servers.stop' | 'servers.restart' | 'servers.openFolder'
   | 'servers.deletePreflight' | 'servers.delete' | 'servers.createManagedCopy'
-  | 'diagnostics.openLogs' | 'diagnostics.bundle'
+  | 'diagnostics.openLogs' | 'diagnostics.bundle' | 'diagnostics.localConnection' | 'diagnostics.applyMemory' | 'diagnostics.scan' | 'diagnostics.suggestPort'
   | 'help.openExternal'
   | 'servers.import' | 'servers.rename' | 'servers.changeIcon'
   | 'appearance.chooseIcon'

@@ -26,6 +26,10 @@ public sealed class MinecraftStatusClient
         string? minecraftVersion,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        // These protocols predate the server list. A status ping generates a protocol error on every poll.
+        if (minecraftVersion is not null && HistoricalServerProfiles.ForClient(minecraftVersion) is { SupportsStatus: false })
+            return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
         try
@@ -53,6 +57,19 @@ public sealed class MinecraftStatusClient
             if (await TryQueryModernAsync(host, port, cancellationToken).ConfigureAwait(false) is { } modern)
                 return Evidence(modern, PlayerStatusSource.ModernStatus,
                     "Exact count from the modern Minecraft status protocol.");
+            return null;
+        }
+
+        // 1.4–1.6 can leave a modern handshake unanswered for the entire query deadline.
+        // Send the extended server-list ping first and keep the simple fallback for early builds.
+        if (Version.TryParse(minecraftVersion, out var version) && version < new Version(1, 7))
+        {
+            if (await TryQueryLegacyExtendedAsync(host, port, cancellationToken).ConfigureAwait(false) is { } extended)
+                return Evidence(extended, PlayerStatusSource.LegacyExtendedStatus,
+                    "Exact count from the extended legacy server-list ping.");
+            if (await TryQueryLegacySimpleAsync(host, port, cancellationToken).ConfigureAwait(false) is { } simple)
+                return Evidence(simple, PlayerStatusSource.LegacySimpleStatus,
+                    "Exact count from the simple legacy server-list ping.");
             return null;
         }
 

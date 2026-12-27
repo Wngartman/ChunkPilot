@@ -38,7 +38,7 @@ public sealed class UdpGatewayDatagramChannel : IGatewayDatagramChannel
             while (!deadline.Token.IsCancellationRequested)
             {
                 var received = await client.ReceiveAsync(deadline.Token).ConfigureAwait(false);
-                if (received.RemoteEndPoint.Address.Equals(gateway.Address))
+                if (received.RemoteEndPoint.Equals(gateway))
                     return received.Buffer;
             }
             return null;
@@ -80,47 +80,77 @@ public sealed class SsdpSearchChannel : ISsdpSearchChannel
     private const int MulticastPort = 1900;
 
     public async Task<IReadOnlyList<SsdpDiscoveryResponse>> SearchAsync(
-        IPAddress localAddress,
+        RouterLanBinding binding,
         IReadOnlyList<string> searchTargets,
         TimeSpan maximumWait,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(localAddress);
+        ArgumentNullException.ThrowIfNull(binding);
         ArgumentNullException.ThrowIfNull(searchTargets);
+        var localAddress = binding.LocalAddress;
         var seconds = Math.Clamp((int)Math.Round(maximumWait.TotalSeconds), 1, 5);
         var results = new List<SsdpDiscoveryResponse>();
         using var client = new UdpClient(new IPEndPoint(localAddress, 0));
+        // Windows may route multicast through a different adapter from the selected LAN.
+        client.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, localAddress.GetAddressBytes());
         // The architecture recommends a small TTL for discovery; the router is one hop away.
-        client.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 4);
+        client.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 2);
         var destination = new IPEndPoint(MulticastAddress, MulticastPort);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(seconds + 1));
         try
         {
             foreach (var target in searchTargets)
-            {
-                var request =
-                    "M-SEARCH * HTTP/1.1\r\n" +
-                    $"HOST: {MulticastAddress}:{MulticastPort}\r\n" +
-                    "MAN: \"ssdp:discover\"\r\n" +
-                    $"MX: {seconds.ToString(CultureInfo.InvariantCulture)}\r\n" +
-                    $"ST: {target}\r\n" +
-                    "USER-AGENT: Windows/10.0 UPnP/1.0 ChunkPilot/1.3\r\n" +
-                    "\r\n";
-                await client.SendAsync(Encoding.ASCII.GetBytes(request), destination, deadline.Token)
+                await client.SendAsync(BuildSearch(target, destination, seconds), destination, deadline.Token)
                     .ConfigureAwait(false);
-            }
-            while (!deadline.Token.IsCancellationRequested)
+
+            // If Wi-Fi filters multicast, ask the known gateway directly within the same budget.
+            // A unicast request uses its own HOST, omits MX and needs no multicast membership.
+            using var initial = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+            initial.CancelAfter(TimeSpan.FromSeconds(seconds));
+            await CollectAsync(initial.Token).ConfigureAwait(false);
+            if (results.Count == 0 && !deadline.IsCancellationRequested)
             {
-                var received = await client.ReceiveAsync(deadline.Token).ConfigureAwait(false);
-                var parsed = Parse(Encoding.ASCII.GetString(received.Buffer), received.RemoteEndPoint.Address);
-                if (parsed is not null)
-                    results.Add(parsed);
+                var gateway = new IPEndPoint(binding.GatewayAddress, MulticastPort);
+                foreach (var target in searchTargets)
+                    await client.SendAsync(BuildSearch(target, gateway, null), gateway, deadline.Token)
+                        .ConfigureAwait(false);
             }
+            if (results.Count == 0)
+                await CollectAsync(deadline.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
         catch (SocketException) { }
+        cancellationToken.ThrowIfCancellationRequested();
         return results;
+
+        async Task CollectAsync(CancellationToken token)
+        {
+            try
+            {
+                while (!token.IsCancellationRequested && results.Count < 64)
+                {
+                    var received = await client.ReceiveAsync(token).ConfigureAwait(false);
+                    if (!received.RemoteEndPoint.Address.Equals(binding.GatewayAddress) || received.Buffer.Length > 16384)
+                        continue;
+                    var parsed = Parse(Encoding.ASCII.GetString(received.Buffer), received.RemoteEndPoint.Address);
+                    if (parsed is not null && !results.Contains(parsed))
+                        results.Add(parsed);
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        }
+    }
+
+    internal static byte[] BuildSearch(string target, IPEndPoint destination, int? seconds)
+    {
+        var mx = seconds.HasValue ? $"MX: {seconds.Value.ToString(CultureInfo.InvariantCulture)}\r\n" : "";
+        return Encoding.ASCII.GetBytes(
+            "M-SEARCH * HTTP/1.1\r\n" +
+            $"HOST: {destination}\r\n" +
+            "MAN: \"ssdp:discover\"\r\n" +
+            mx + $"ST: {target}\r\n" +
+            "USER-AGENT: Windows/10.0 UPnP/1.1 ChunkPilot/1.0\r\n\r\n");
     }
 
     internal static SsdpDiscoveryResponse? Parse(string message, IPAddress source)
@@ -167,7 +197,13 @@ public sealed class UpnpControlChannel : IUpnpControlChannel, IDisposable
         ArgumentNullException.ThrowIfNull(options);
         timeout = options.HttpTimeout;
         ownsHttpClient = httpClient is null;
-        http = httpClient ?? new HttpClient { Timeout = options.HttpTimeout };
+        // Gateway URLs are local to the selected interface. Do not proxy them or follow redirects.
+        http = httpClient ?? new HttpClient(new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            UseCookies = false
+        }) { Timeout = options.HttpTimeout };
     }
 
     public async Task<string> GetDescriptionAsync(Uri url, CancellationToken cancellationToken)
@@ -201,6 +237,9 @@ public sealed class UpnpControlChannel : IUpnpControlChannel, IDisposable
         {
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
                 deadline.Token).ConfigureAwait(false);
+            if ((int)response.StatusCode is >= 300 and < 400)
+                return new UpnpSoapResponse(false, new Dictionary<string, string>(StringComparer.Ordinal), 0,
+                    "The router redirected the control request.");
             var text = await ReadBoundedAsync(response.Content, deadline.Token).ConfigureAwait(false);
             return ParseResponse(action, response.IsSuccessStatusCode, text, serviceType);
         }

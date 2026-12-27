@@ -27,6 +27,42 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('installed modpack workspace', () => {
+  it('keeps local archive identifiers out of the header and never claims a provider link', () => {
+    const snapshot = structuredClone(fixtures.modpack);
+    const server = snapshot.servers[0];
+    const hash = 'AB'.repeat(32);
+    server.modpack = { provider: 'LocalPackageHistory', projectName: server.name, projectId: server.name, versionName: '', versionId: hash };
+    snapshot.update = { ...snapshot.update!, installedVersionName: '', status: 'Up to date' };
+    useAppStore.setState({ snapshot });
+    render(<NavigationGuardProvider><ServerWorkspace serverId={server.id} /></NavigationGuardProvider>);
+    expect(screen.getByText('Local archive')).toBeTruthy();
+    expect(screen.getByText(hash).closest('details')?.open).toBe(false);
+    expect(screen.queryByText(/Exact release linked|Verified pack identity|LocalPackageHistory|Up to date/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Check pack release' })).toBeNull();
+  });
+
+  it('pages large inventories and resets the page on filename and version searches', async () => {
+    const snapshot = structuredClone(fixtures.modpack);
+    snapshot.plugins = Array.from({ length: 121 }, (_, i) => ({
+      ...snapshot.plugins[0], name: `Mod ${i}`, version: `4.0.${i}`, fileName: `addon-${i}.jar`, relativePath: `mods/addon-${i}.jar`
+    }));
+    useAppStore.setState({ snapshot });
+    render(<NavigationGuardProvider><ServerWorkspace serverId={snapshot.servers[0].id} /></NavigationGuardProvider>);
+    fireEvent.click(screen.getByText('Installed mods · 121'));
+    const search = await screen.findByRole('searchbox', { name: 'Search installed mods' });
+    expect(screen.getAllByRole('row')).toHaveLength(51);
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('51–100 of 121')).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'ADDON-120.jar' } });
+    expect(screen.getByText('Mod 120')).toBeTruthy();
+    fireEvent.change(search, { target: { value: '4.0.99' } });
+    expect(screen.getByText('Mod 99')).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'missing' } });
+    expect(screen.getByText('No matches')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByText('1–50 of 121')).toBeTruthy();
+  });
+
   it('exposes read-only installed mods without individual mutations or provider lookups', async () => {
     const current = useAppStore.getState().snapshot!;
     render(<NavigationGuardProvider><ServerWorkspace serverId={current.servers[0].id} /></NavigationGuardProvider>);
@@ -52,7 +88,7 @@ describe('installed modpack workspace', () => {
 
     expect(screen.getAllByText('CurseForge project 1605376').length).toBeGreaterThan(0);
     expect(screen.getByText('File 8699911')).toBeTruthy();
-    expect(screen.getByText(/No current update result is available/)).toBeTruthy();
+    expect(screen.getByText('Check for a newer compatible release.')).toBeTruthy();
     expect(screen.queryByText(/latest confirmed provider release/)).toBeNull();
     expect(container.querySelector('[data-tone="neutral"]')).toBeTruthy();
   });
@@ -96,7 +132,7 @@ describe('installed modpack workspace', () => {
     expect(screen.getByRole('button', { name: 'Modpack' })).toBeTruthy();
     expect(screen.getAllByText('Adventure Ridge Pack').length).toBeGreaterThan(0);
     expect(screen.getByText('Whole pack release')).toBeTruthy();
-    expect(screen.getByText(/never update constituent mods independently/)).toBeTruthy();
+    expect(screen.getByText(/Mods update together with the pack/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Check pack release' }));
     await waitFor(() => expect(calls).toContainEqual({ method: 'versions.check', params: { serverId: server.id } }));
     expect(calls.some(call => call.method.startsWith('mods.install'))).toBe(false);

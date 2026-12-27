@@ -4,6 +4,7 @@ import { isFixtureMode } from '../fixtures/mode';
 import { useAppStore } from '../state/store';
 import { EmptyState } from '../design-system/Primitives';
 import type { ServerSummary } from '../bridge/types';
+import type { HelpArticle } from '../features/help/articles';
 import { Shell, type GlobalRoute } from './Shell';
 import { DashboardPage, ServersPage, ActivityPage, AutomationPage, DesignGalleryPage } from '../features/Pages';
 import styles from './App.module.css';
@@ -13,6 +14,7 @@ import { ViewErrorBoundary } from './ViewErrorBoundary';
 
 const ServerWorkspace = lazy(() => import('../features/ServerWorkspace').then(module => ({ default: module.ServerWorkspace })));
 const SettingsPage = lazy(() => import('../features/SettingsPage').then(module => ({ default: module.SettingsPage })));
+const HelpCenter = lazy(() => import('../features/help/HelpCenter').then(module => ({ default: module.HelpCenter })));
 const CreateServerPage = lazy(() => import('../features/CreateServer').then(module => ({ default: module.CreateServerPage })));
 
 async function createBridge(): Promise<BridgeAdapter> {
@@ -39,6 +41,7 @@ function AppContent() {
     return query.get('category') ?? query.get('settings') ?? 'General';
   });
   const [helpArticleId, setHelpArticleId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('article'));
+  const [helpError, setHelpError] = useState<string>();
   const [initializationError, setInitializationError] = useState('');
   const initialized = useAppStore(state => state.snapshot !== null);
   const snapshot = useAppStore(state => state.snapshot);
@@ -91,6 +94,12 @@ function AppContent() {
   const openServer = (server: ServerSummary) => {
     navigate(() => {
       runMeasuredNavigation('server-workspace', () => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('tab') || params.has('settings')) {
+          params.delete('tab');
+          params.delete('settings');
+          window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
+        }
         setServerRouteId(server.id);
         setRoute('servers');
         void useAppStore.getState().command('snapshot.selectServer', { serverId: server.id }).catch(() => {
@@ -101,27 +110,37 @@ function AppContent() {
   };
   const selected = Boolean(activeServerId && snapshot?.servers.some(server => server.id === activeServerId));
   const openHelp = (articleId: string) => {
+    setHelpError(undefined);
     setHelpArticleId(articleId);
-    setSettingsCategory('Help & troubleshooting');
-    setRoute('settings');
+    setRoute('help');
   };
-  const followHelpDeepLink = (destination: 'console' | 'connectivity' | 'players' | 'backups' | 'versions' | 'files') => {
+  const followHelpDeepLink = (destination: HelpArticle['deepLinks'][number]['destination']) => {
     const selectedId = snapshot?.selectedServerId;
     if (!selectedId) return;
-    const params = new URLSearchParams(window.location.search);
-    params.set('page', 'servers');
-    if (destination === 'connectivity') { params.set('tab', 'settings'); params.set('settings', 'Connectivity'); }
-    else { params.set('tab', destination); params.delete('settings'); }
-    window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
-    setServerRouteId(selectedId);
-    setRoute('servers');
+    navigate(() => {
+      const params = new URLSearchParams(window.location.search);
+      params.set('page', 'servers');
+      if (destination === 'connectivity' || destination === 'resources' || destination === 'general') {
+        params.set('tab', 'settings');
+        params.set('settings', { resources: 'Resources', connectivity: 'Connectivity', general: 'General' }[destination]);
+      }
+      else { params.set('tab', destination); params.delete('settings'); }
+      window.history.replaceState({}, '', `${window.location.pathname}?${params}`);
+      setServerRouteId(selectedId);
+      setRoute('servers');
+    });
   };
-  let content = route === 'dashboard' ? <DashboardPage onServers={openLibrary} onOpenServer={openServer} onCreate={() => setRoute('create')} />
+  let content = route === 'dashboard' ? <DashboardPage onActivity={() => setRoute('activity')} onServers={openLibrary} onOpenServer={openServer} onCreate={() => setRoute('create')} />
     : route === 'servers' ? (selected ? <ServerWorkspace key={activeServerId!} serverId={activeServerId!} onOpenHelp={openHelp} /> : <ServersPage onOpenServer={openServer} onCreate={() => setRoute('create')} />)
-    : route === 'activity' ? <ActivityPage />
+    : route === 'activity' ? <ActivityPage onOpenServer={openServer} />
     : route === 'automation' ? <AutomationPage />
+    : route === 'help' ? <HelpCenter standalone initialArticleId={helpArticleId} initialError={helpError} onDeepLink={followHelpDeepLink} />
     : route === 'settings' ? <SettingsPage initialCategory={settingsCategory} initialHelpArticleId={helpArticleId} onHelpDeepLink={followHelpDeepLink} />
     : route === 'gallery' ? <DesignGalleryPage />
     : <CreateServerPage onDone={() => { setServerRouteId(undefined); setRoute('servers'); }} onActivity={() => navigate(() => setRoute('activity'))} />;
-  return <Shell route={route} activeServerId={activeServerId} onRoute={next => navigate(() => runMeasuredNavigation(next, () => setRoute(next)))} onOpenServer={openServer} onOpenLibrary={openLibrary}><ViewErrorBoundary key={`${route}:${activeServerId ?? ''}`}><Suspense fallback={<div className={styles.routeLoading} role="status">Loading view…</div>}>{content}</Suspense></ViewErrorBoundary></Shell>;
+  return <Shell route={route} activeServerId={activeServerId} onRoute={(next, error) => navigate(() => runMeasuredNavigation(next, () => {
+    setHelpError(next === 'help' ? error : undefined);
+    if (next === 'help') setHelpArticleId(null);
+    setRoute(next);
+  }))} onOpenServer={openServer} onOpenLibrary={openLibrary}><ViewErrorBoundary key={`${route}:${activeServerId ?? ''}`}><Suspense fallback={<div className={styles.routeLoading} role="status">Loading view…</div>}>{content}</Suspense></ViewErrorBoundary></Shell>;
 }

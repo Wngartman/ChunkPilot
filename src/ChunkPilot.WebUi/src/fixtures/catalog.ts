@@ -1,3 +1,4 @@
+import javaHelp from '../../../ChunkPilot.Core/Support/java.json';
 import type { BridgeAdapter } from '../bridge/client';
 import type { BridgeEvent, BridgeMethod, ConnectivitySnapshot, ModpackProject, ModpackProvider, NativeConnectionSummary, ServerSummary, WebUiSnapshot } from '../bridge/types';
 
@@ -13,7 +14,7 @@ function fixtureConnection(selected: Partial<ServerSummary>, network?: Connectiv
   const base: NativeConnectionSummary = { serverId: id, requestedAudience: mode,
     audience: 'home', label: 'Share on your LAN', address: lan, kind: 'lan',
     badge: 'Listening for home-network connections', tone: 'info',
-    explanation: 'The exact-owned fixture listener accepts this interface. This address will not work over the Internet. Access from another device is not verified.',
+    explanation: 'This address will not work over the Internet. Ask a friend on the same network to try joining.',
     localAddress: local, lanAddress: lan, configuredLocalAddress: local, configuredLanAddress: lan,
     pendingRestart: false, requestedAudienceNotApplied: false, listenerVerified: true,
     firewallConfigured: network?.firewall.configured ?? false, routerConfigured: network?.router.enabled ?? false };
@@ -78,6 +79,7 @@ const fixtureCatalogVersions = [
   catalogVersion('1.21.9-rc1', 'ReleaseCandidate', 'Experimental', 21),
   {
     ...catalogVersion('b1.8.1', 'Beta', 'Unavailable', 8, false),
+    historicalServerId: 'b1.8.1',
     javaSource: 'ChunkPilotPolicy',
     supportReason: 'Mojang no longer publishes an official dedicated-server artifact for this version. A reviewed user-owned server JAR is required.',
     launchProfile: { kind: 'LegacyNogui', arguments: 'nogui', requiresEulaFile: true, evidence: 'Curated exact historical launch profile.' },
@@ -176,8 +178,8 @@ function snapshot(servers: ServerSummary[]): WebUiSnapshot {
     revision: 1,
     capturedAt: now,
     agentConnected: true,
-    appVersion: '1.0.1',
-    build: { productVersion: '1.0.1+fixture', releaseTag: 'v1.0.1', gitSha: 'fixture', buildTimestampUtc: '2026-09-15T00:00:00Z', schemaVersion: '6', architecture: 'x64', defaultUi: 'WebUI' },
+    appVersion: '1.0.2',
+    build: { productVersion: '1.0.2+fixture', releaseTag: 'v1.0.2', gitSha: 'fixture', buildTimestampUtc: '2026-12-27T00:00:00Z', schemaVersion: '6', architecture: 'x64', defaultUi: 'WebUI' },
     selectedServerId: selected?.id ?? null,
     workspace: selected ? { serverId: selected.id, state: 'Ready' as const } : null,
     operation: null,
@@ -201,7 +203,7 @@ function snapshot(servers: ServerSummary[]): WebUiSnapshot {
     issues: selected?.crashAnalysis ? [{
       issueId: `crash:${selected.crashAnalysis.code}`,
       serverId: selected.id,
-      articleId: selected.crashAnalysis.code === 'port.conflict' ? 'port-binding-failed' : 'server-stopped-unexpectedly',
+      articleId: selected.crashAnalysis.code === 'port.conflict' ? 'port-binding-failed' : selected.crashAnalysis.code === 'java.memory' ? 'java-heap-out-of-memory' : 'server-stopped-unexpectedly',
       category: 'startup', severity: 'error', title: selected.crashAnalysis.title,
       summary: selected.crashAnalysis.summary,
       evidenceSummary: selected.crashAnalysis.evidence[0]?.excerpt ?? selected.crashAnalysis.summary,
@@ -267,6 +269,7 @@ function snapshot(servers: ServerSummary[]): WebUiSnapshot {
 }
 
 const stopped = server({ id: '4ac49bc1-b30e-4caa-99ca-52968f40b214', name: 'Maple Ridge', state: 'Stopped', playersOnline: null, playersMaximum: null, uptimeSeconds: null, cpuPercent: null, memoryBytes: null, samples: [], publicReachability: 'unavailable' });
+const heapGuide = javaHelp.find(entry => entry.code === 'java.memory')!;
 const attention = server({ id: '76267eec-dcab-42a5-b456-f6f268dd08f3', name: 'Redstone Lab', state: 'Crashed', ecosystem: 'Paper', minecraftVersion: '1.21.8', playersOnline: null, playersMaximum: null, uptimeSeconds: null, cpuPercent: null, memoryBytes: null, samples: [], lastBackupAt: null, lastError: 'Startup stopped because port 25565 is already in use.', crashAnalysis: {
   reportId: 'd2ddaf32-a467-4fd3-b118-6f1acde63af4', analyzedAt: now, exitCode: 1, code: 'port.conflict',
   title: 'Port 25565 is already in use', summary: 'Another process is already listening on the port this server needs.',
@@ -363,6 +366,12 @@ export const fixtures: Record<string, WebUiSnapshot> = {
   imported: snapshot([importedMinecraft]),
   terraria: snapshot([terraria]),
   attention: snapshot([attention]),
+  'heap-crash': snapshot([{ ...attention, managed: true, lastError: 'Java heap space', crashAnalysis: {
+    ...attention.crashAnalysis!, title: heapGuide.title, summary: heapGuide.summary,
+    code: 'java.memory', evidence: [{ source: 'Console', excerpt: 'java.lang.OutOfMemoryError: Java heap space' }],
+    memoryOffer: { reportId: attention.crashAnalysis!.reportId, currentMb: 6144, proposedMb: 7680, availableMb: 14336 },
+    recommendedSteps: heapGuide.steps
+  } }]),
   starting: snapshot([server({ state: 'Starting', playersOnline: null, playersMaximum: null, uptimeSeconds: null, cpuPercent: null, memoryBytes: null, samples: [],
     startupProgress: { serverId: '8bb67c1f-6eb4-45a7-bb41-c97da6be0f42', attemptId: 'fixture-startup-attempt', stage: 'PreparingWorld', title: 'Preparing the world',
       detail: 'The fixture server reported world preparation. ChunkPilot is still waiting for its exact readiness message.',
@@ -457,6 +466,14 @@ export class FixtureBridge implements BridgeAdapter {
       this.current.connectivity.addresses.lastKnownPublic = '198.51.100.14:25565'; this.current.connectivity.addresses.lastKnownPublicAt = '2026-08-13T16:42:00-06:00';
       this.current.connectivity.external = { ...this.current.connectivity.external, phase: 'Stale', title: 'Connection needs a new check', summary: 'The last checked Internet address is now stale.', badge: 'Stale', tone: 'warning', busy: false, canCheck: true, verifiedEndpoint: '', verifiedAt: null };
     }
+    if (this.current.connectivity && mode === 'connectivity-silent') {
+      this.current.connectivity.mode = 'PortForwarding';
+      this.current.connectivity.firewall.configured = true;
+      Object.assign(this.current.connectivity.router, {
+        phase: 'Undetermined', title: 'Router did not answer', badge: 'No response', tone: 'warning',
+        summary: 'Your router didn’t answer. Try again on your home network or review the manual setup options.'
+      });
+    }
     if (this.current.connectivity && mode === 'connectivity-failure') {
       this.current.connectivity.mode = 'PortForwarding'; this.current.connectivity.modeTitle = 'Internet hosting';
       this.current.connectivity.status = { title: 'Needs attention', detail: 'The outside-in check could not reach this server.', tone: 'warning' };
@@ -465,6 +482,10 @@ export class FixtureBridge implements BridgeAdapter {
   }
 
   async request<T>(method: BridgeMethod, params: Record<string, unknown> = {}): Promise<T> {
+    if (method === 'diagnostics.scan') return { serverId: params.serverId, checks: 5, findings: [] } as T;
+    if (method === 'diagnostics.localConnection') return { serverId: params.serverId, process: 'Pass', listener: 'Pass',
+      status: 'Pass', firewall: 'Unavailable', detail: 'The local Minecraft status request succeeded.' } as T;
+    if (method === 'diagnostics.applyMemory') return { serverId: params.serverId, maximumRamMb: params.proposedMb } as T;
     refreshFixtureConnections(this.current);
     if (method === 'providers.configureCurseForge') {
       this.curseForgeConfigured = true;

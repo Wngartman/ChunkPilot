@@ -16,6 +16,6 @@ export function ServerStartupStatus({ server, onConsole }: { server: ServerSumma
     <div><p>{progress.detail}</p><small>Attempt started {displayTime(progress.startedAt)}
       {progress.lastOutputAt ? ` · Last server output ${displayTime(progress.lastOutputAt)}` : ' · Waiting for server output'}
       {progress.processId ? ` · Process ${progress.processId}` : ''}</small></div>
-    <Button variant="subtle" onClick={onConsole}>View startup console</Button>
+    {server.capabilities.console && <Button variant="subtle" onClick={onConsole}>View startup console</Button>}
   </section>;
 }

@@ -137,6 +137,64 @@ public sealed class LegacyServerArtifactTests : IDisposable
             StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("a1.0.15", "a0.1.0", false, "Done! For help")]
+    [InlineData("a1.2.6", "a0.2.8", false, "Done! For help")]
+    [InlineData("b1.2_02", "b1.2_01", false, "Done! For help")]
+    [InlineData("b1.7.3", "b1.7.3", false, "Done (")]
+    [InlineData("b1.8.1", "b1.8.1", true, "Done (")]
+    [InlineData("1.0", "1.0.0", true, "Done (")]
+    [InlineData("1.2.4", "1.2.4", true, "Done (")]
+    public void Historical_import_requires_a_matched_client_and_managed_profile(
+        string id, string serverId, bool status, string ready)
+    {
+        var kind = id[0] == 'b' ? MinecraftReleaseKind.Beta :
+            id[0] == 'a' ? MinecraftReleaseKind.Alpha : MinecraftReleaseKind.Release;
+        var profile = MinecraftLaunchProfileResolver.Resolve(id, kind, null);
+        var option = new VanillaVersionOption { VersionId = id, RequiredJavaMajor = JavaRuntimePolicy.TryRequiredMajorForMinecraft(id),
+            LaunchProfile = profile };
+        Assert.True(option.AcceptsHistoricalJar);
+        Assert.False((option with { HasServerDownload = true }).AcceptsHistoricalJar);
+        Assert.False((option with { RequiredJavaMajor = 21 }).AcceptsHistoricalJar);
+        Assert.Equal(ready, profile.ReadinessPattern);
+        Assert.Equal(status, profile.Capabilities.StatusQuery);
+        var mapping = Assert.IsType<HistoricalServerProfile>(HistoricalServerProfiles.ForClient(id));
+        Assert.Equal(serverId, mapping.ServerId);
+        Assert.Same(mapping, HistoricalServerProfiles.ForHash(mapping.Sha256));
+    }
+
+    [Theory]
+    [InlineData("a1.0.14")]
+    [InlineData("a1.2.60")]
+    [InlineData("b1.7.30")]
+    [InlineData("rd-132211")]
+    [InlineData("c0.30_01c")]
+    public void Unknown_or_earlier_clients_never_inherit_an_smp_profile(string id)
+    {
+        Assert.Null(HistoricalServerProfiles.ForClient(id));
+        Assert.False(MinecraftLaunchProfileResolver.Resolve(id, MinecraftReleaseKind.Alpha, null).IsResolved);
+    }
+
+    [Fact]
+    public void Historical_save_completion_requires_console_evidence_and_preserves_custom_commands()
+    {
+        var alpha = new ServerDefinition { MinecraftVersion = "a1.2.6", Ecosystem = ServerEcosystem.Vanilla };
+        Assert.True(GameServerRuntimeProfiles.IsSaveConfirmation(alpha, "2026-12-27 06:51:21 [INFO] CONSOLE: Save complete."));
+        Assert.False(GameServerRuntimeProfiles.IsSaveConfirmation(alpha, "[INFO] <Player> CONSOLE: Save complete."));
+        Assert.False(GameServerRuntimeProfiles.IsSaveConfirmation(alpha, "[INFO] CONSOLE: Forcing save.."));
+        Assert.False(GameServerRuntimeProfiles.SavesOnStopOnly(alpha));
+        var first = alpha with { MinecraftVersion = "a1.0.15" };
+        Assert.True(GameServerRuntimeProfiles.SavesOnStopOnly(first));
+        const string generationFailure = "java.lang.ClassCastException: cw cannot be cast to cl";
+        Assert.True(GameServerRuntimeProfiles.IsAlphaWorldFailure(first, generationFailure));
+        Assert.False(GameServerRuntimeProfiles.IsAlphaWorldFailure(first, "<Player> " + generationFailure));
+        Assert.True(GameServerRuntimeProfiles.IsAlphaWorldFailure(first with { MinecraftVersion = "a1.0.16" },
+            "java.lang.ClassCastException: j cannot be cast to cp"));
+        Assert.False(GameServerRuntimeProfiles.IsAlphaWorldFailure(first with { MinecraftVersion = "1.20.1" }, generationFailure));
+        Assert.False(GameServerRuntimeProfiles.SavesOnStopOnly(first with { SaveCommand = "custom" }));
+        Assert.False(GameServerRuntimeProfiles.SavesOnStopOnly(first with { Ecosystem = ServerEcosystem.Custom }));
+    }
+
     private string CreateJar(string fileName, bool serverClass)
     {
         var path = Path.Combine(root, fileName);

@@ -16,7 +16,6 @@ public sealed class ServerSupervisor : IAsyncDisposable
     private readonly MinecraftStatusClient statusClient;
     private readonly BackupService backups;
     private readonly ILoggerFactory loggerFactory;
-    private readonly JarInventoryService? jarInventory;
     private readonly CertificationUpdateFaultInjector? certificationUpdateFaults;
     private IReadOnlyList<ServerRunningState> pendingRestorations = [];
 
@@ -27,7 +26,6 @@ public sealed class ServerSupervisor : IAsyncDisposable
         MinecraftStatusClient statusClient,
         BackupService backups,
         ILoggerFactory loggerFactory,
-        JarInventoryService? jarInventory = null,
         CertificationUpdateFaultInjector? certificationUpdateFaults = null)
     {
         this.store = store;
@@ -36,7 +34,6 @@ public sealed class ServerSupervisor : IAsyncDisposable
         this.statusClient = statusClient;
         this.backups = backups;
         this.loggerFactory = loggerFactory;
-        this.jarInventory = jarInventory;
         this.certificationUpdateFaults = certificationUpdateFaults;
     }
 
@@ -181,6 +178,8 @@ public sealed class ServerSupervisor : IAsyncDisposable
             await removed.DisposeAsync().ConfigureAwait(false);
     }
 
+    internal HostSnapshot SampleHost() => statistics.SampleHost(paths);
+
     public async Task<DashboardSnapshot> DashboardAsync(CancellationToken cancellationToken = default)
     {
         foreach (var server in servers.Values)
@@ -198,7 +197,7 @@ public sealed class ServerSupervisor : IAsyncDisposable
         {
             AgentConnected = true,
             Timestamp = DateTimeOffset.Now,
-            Host = statistics.SampleHost(paths),
+            Host = SampleHost(),
             Servers = snapshots,
             NetworkConfigurations = networkConfigurations,
             RouterMappings = routerMappings,
@@ -390,7 +389,7 @@ public sealed class ServerSupervisor : IAsyncDisposable
         ServerDefinition definition,
         AutostartMode autostartMode = AutostartMode.Never) =>
         new(definition, statistics, statusClient, store, paths, loggerFactory.CreateLogger<ManagedServer>(),
-            jarInventory: jarInventory, autostartMode: autostartMode,
+            autostartMode: autostartMode,
             certificationUpdateFaults: certificationUpdateFaults);
 
     public async ValueTask DisposeAsync()

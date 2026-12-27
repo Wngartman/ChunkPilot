@@ -166,10 +166,9 @@ public sealed class Release11Tests : IDisposable
         File.Copy(source, existing);
         var service = new ServerIconService(paths);
         var installed = await service.ConvertAndInstallAsync(new ServerDefinition { RootPath = serverRoot }, source);
-        using var stream = File.OpenRead(installed);
-        using var image = await SixLabors.ImageSharp.Image.LoadAsync(stream);
-        Assert.Equal(64, image.Width);
-        Assert.Equal(64, image.Height);
+        var image = ImageFixture.Read(await File.ReadAllBytesAsync(installed)).Frames[0];
+        Assert.Equal(64, image.PixelWidth);
+        Assert.Equal(64, image.PixelHeight);
         Assert.NotEmpty(Directory.EnumerateFiles(paths.Recovery, "*server-icon.png", SearchOption.AllDirectories));
     }
 
@@ -181,23 +180,15 @@ public sealed class Release11Tests : IDisposable
         var serverRoot = Path.Combine(root, "cropped-icon-server");
         Directory.CreateDirectory(serverRoot);
         var source = Path.Combine(root, "wide-source.png");
-        using (var original = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(4, 2))
-        {
-            for (var y = 0; y < 2; y++)
-            for (var x = 0; x < 4; x++)
-                original[x, y] = x < 2
-                    ? SixLabors.ImageSharp.Color.Red
-                    : SixLabors.ImageSharp.Color.Blue;
-            await using var sourceStream = File.Create(source);
-            await original.SaveAsync(sourceStream, new SixLabors.ImageSharp.Formats.Png.PngEncoder());
-        }
+        await File.WriteAllBytesAsync(source, ImageFixture.Encode(4, 2,
+            (x, _) => x < 2 ? System.Drawing.Color.Red : System.Drawing.Color.Blue));
 
         var service = new ServerIconService(paths);
         var installed = await service.ConvertAndInstallAsync(
             new ServerDefinition { RootPath = serverRoot }, source, cropX: 1, cropY: 0, cropSize: 1);
 
-        using var result = await SixLabors.ImageSharp.Image.LoadAsync<SixLabors.ImageSharp.PixelFormats.Rgba32>(installed);
-        Assert.Equal(SixLabors.ImageSharp.Color.Blue.ToPixel<SixLabors.ImageSharp.PixelFormats.Rgba32>(), result[32, 32]);
+        var result = ImageFixture.Read(await File.ReadAllBytesAsync(installed)).Frames[0];
+        Assert.Equal(System.Drawing.Color.Blue.ToArgb(), ImageFixture.Pixel(result, 32, 32).ToArgb());
         var saved = Assert.Single(service.ListLibrary());
         Assert.True(File.Exists(saved.Path));
         Assert.StartsWith(paths.ServerIcons, saved.Path, StringComparison.OrdinalIgnoreCase);

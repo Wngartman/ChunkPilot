@@ -23,6 +23,7 @@ export interface MinecraftVersionOption {
   supportReason: string;
   selectable: boolean;
   hasServerArtifact: boolean;
+  historicalServerId?: string | null;
   artifactSize: number | null;
   hasIntegrityMetadata: boolean;
   launchProfile: { kind: string; arguments: string; requiresEulaFile: boolean; evidence: string };

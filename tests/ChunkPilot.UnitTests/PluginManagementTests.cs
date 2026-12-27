@@ -57,6 +57,58 @@ public sealed class PluginManagementTests : IDisposable
     }
 
     [Fact]
+    public void A_malformed_mod_descriptor_cannot_cancel_the_server_scan_or_claim_a_duplicate()
+    {
+        var server = ModServer("malformed", ServerEcosystem.Fabric);
+        CreateJar(Path.Combine(server.RootPath, "mods", "valid.jar"), "fabric.mod.json", """{"id":"example"}""");
+        CreateJar(Path.Combine(server.RootPath, "mods", "broken.jar"), "fabric.mod.json", """{"id":"example","version":[]}""");
+        var service = Service();
+        Assert.Empty(service.DuplicateEnabledIds(server));
+        Assert.Contains(service.Inventory(server), entry => entry.Loader == "Unreadable metadata" && entry.Id == "");
+    }
+
+    [Fact]
+    public void NeoForge_uses_its_own_descriptor_and_ignores_disabled_duplicates()
+    {
+        var server = ModServer("merged", ServerEcosystem.NeoForge);
+        var path = Path.Combine(server.RootPath, "mods", "merged.jar");
+        const string manifest = """
+            [[dependencies.example]]
+            modId = "another"
+            type = "required"
+            [[mods]] # owner, after dependencies
+            modId = "example"
+            displayName = "Example"
+            version = "1.0"
+            """;
+        CreateJar(path, "META-INF/neoforge.mods.toml", manifest);
+        using (var archive = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("fabric.mod.json").Open());
+            writer.Write("""{"id":"fabricvariant","version":"1.0","environment":"client"}""");
+        }
+        CreateJar(Path.Combine(server.RootPath, "mods", "another.jar"), "META-INF/neoforge.mods.toml",
+            "[[mods]]\nmodId = \"another\"");
+        CreateJar(Path.Combine(server.RootPath, ".chunkpilot-disabled", "mods", "off.jar"),
+            "META-INF/neoforge.mods.toml", manifest);
+        var service = Service();
+        var entries = service.Inventory(server);
+        var item = Assert.Single(entries, entry => entry.FileName == "merged.jar");
+        Assert.Equal("example", item.Id);
+        Assert.Equal("NeoForge", item.Loader);
+        Assert.Equal(CompatibilityState.LikelyCompatible, item.Compatibility);
+        Assert.Equal("another", Assert.Single(item.Dependencies));
+        Assert.Equal(64, item.Sha256.Length);
+        Assert.DoesNotContain(entries, entry => entry.DuplicateId);
+        Assert.Empty(service.DuplicateEnabledIds(server));
+        CreateJar(Path.Combine(server.RootPath, "mods", "other.jar"), "META-INF/neoforge.mods.toml", manifest);
+        Assert.Equal("example", Assert.Single(service.DuplicateEnabledIds(server)));
+        Assert.Equal(2, service.Inventory(server).Count(entry => entry.DuplicateId && entry.Enabled));
+        Assert.Equal("fabricvariant", service.Inventory(server with { Ecosystem = ServerEcosystem.Fabric })
+            .Single(entry => entry.FileName == "merged.jar").Id);
+    }
+
+    [Fact]
     public void NeoForge_inventory_parses_required_optional_and_incompatible_dependencies()
     {
         var server = ModServer("neoforge-metadata", ServerEcosystem.NeoForge);

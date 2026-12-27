@@ -31,7 +31,7 @@ placed in the URL or body.
 ## Optional private CurseForge application service
 
 A service-enabled build contains only a public HTTPS address in the `CurseForgeServiceEndpoint` assembly
-metadata, never an application API key. The address is unset in ordinary builds and the public 1.0.1
+metadata, never an application API key. The address is unset in ordinary builds and the public 1.0.2
 release. When configured, explicit CurseForge browse, image, download, and update operations contact that
 service. It sees the caller's public IP, selected search/filter fields and project/file IDs, and forwards
 bounded allowlisted requests to the official API/CDN with its server-side credential. It never receives

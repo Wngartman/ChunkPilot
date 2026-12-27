@@ -1,0 +1,207 @@
+[
+  {
+    "id": "plugin-missing-dependency",
+    "category": "Plugins",
+    "title": "A plugin needs another plugin",
+    "aliases": [
+      "missing dependency",
+      "vault",
+      "required plugin"
+    ],
+    "signatures": [
+      "UnknownDependencyException",
+      "Missing required dependency",
+      "Unknown/missing dependency plugins"
+    ],
+    "summary": "A plugin could not find a required companion at startup.",
+    "steps": [
+      "Identify the missing name in the dependency line.",
+      "Check the publisher’s compatible versions for this server build.",
+      "Install the verified dependency on a copy and restart fully."
+    ],
+    "warning": "Do not add similarly named files from unrelated projects.",
+    "destination": "content",
+    "source": "plugins",
+    "code": "plugin-missing-dependency",
+    "confidence": 97
+  },
+  {
+    "id": "plugin-failed-to-load",
+    "category": "Plugins",
+    "title": "A plugin failed to enable",
+    "aliases": [
+      "plugin disabled",
+      "plugin red"
+    ],
+    "signatures": [
+      "Error occurred while enabling",
+      "InvalidPluginException",
+      "Could not load plugin"
+    ],
+    "summary": "A plugin failed during startup. The first nested cause often identifies the dependency or setting.",
+    "steps": [
+      "Find the plugin name and first cause in Console.",
+      "Check its supported server software and game version.",
+      "Test the last working plugin and configuration together on a copy."
+    ],
+    "warning": "Do not reload live plugins during diagnosis.",
+    "destination": "content",
+    "source": "plugins",
+    "code": "plugin.datapack",
+    "confidence": 82
+  },
+  {
+    "id": "plugin-descriptor",
+    "category": "Plugins",
+    "title": "A JAR is not a valid plugin",
+    "aliases": [
+      "plugin.yml",
+      "mod in plugins"
+    ],
+    "signatures": [
+      "InvalidDescriptionException",
+      "does not contain a plugin.yml",
+      "does not contain a paper-plugin.yml"
+    ],
+    "summary": "The archive lacks a valid plugin descriptor or belongs to another platform.",
+    "steps": [
+      "Compare the file with the publisher’s declared platform.",
+      "Confirm it is a plugin JAR and not a mod or nested ZIP.",
+      "Move only the incorrect test file out of the copy and retry."
+    ],
+    "warning": "Renaming an archive cannot convert a mod into a plugin.",
+    "destination": "content",
+    "source": "plugins",
+    "code": "plugin-descriptor",
+    "confidence": 95
+  },
+  {
+    "id": "plugin-api",
+    "category": "Plugins",
+    "title": "The plugin targets another server API",
+    "aliases": [
+      "unsupported api",
+      "paper version"
+    ],
+    "signatures": [
+      "Unsupported API version",
+      "Unsupported api-version"
+    ],
+    "summary": "The plugin declares a newer or incompatible server API.",
+    "steps": [
+      "Record the plugin build and installed server build.",
+      "Find a release that supports both.",
+      "Try that release on a backup before updating the server itself."
+    ],
+    "warning": "Do not edit the plugin descriptor to bypass the version check.",
+    "destination": "content",
+    "source": "plugins",
+    "code": "plugin-api",
+    "confidence": 94
+  },
+  {
+    "id": "plugin-duplicate",
+    "category": "Plugins",
+    "title": "Multiple plugins use the same name",
+    "aliases": [
+      "duplicate plugin",
+      "ambiguous plugin"
+    ],
+    "signatures": [
+      "Ambiguous plugin name",
+      "Duplicate plugin name",
+      "Plugin already initialized"
+    ],
+    "summary": "Two JARs or a reload may be supplying the same plugin.",
+    "steps": [
+      "Compare names and versions in installed plugins.",
+      "Stop the test copy and keep only the intended build there.",
+      "Restart and confirm a single successful enable message."
+    ],
+    "warning": "Preserve the configuration and plugin data directory.",
+    "destination": "content",
+    "source": "plugins",
+    "code": "plugin-duplicate",
+    "confidence": 94
+  },
+  {
+    "id": "plugin-cycle",
+    "category": "Plugins",
+    "title": "Plugins require each other in a loop",
+    "aliases": [
+      "circular dependency",
+      "plugin order"
+    ],
+    "signatures": [
+      "Circular plugin loading",
+      "Circular dependency detected",
+      "Circular dependencies detected"
+    ],
+    "summary": "The declared dependency graph has no valid startup order.",
+    "steps": [
+      "List all names in the dependency cycle.",
+      "Check whether the plugins have compatible releases.",
+      "Test the publisher’s supported combination after a complete restart."
+    ],
+    "warning": "Renaming JARs is not a reliable way to fix dependency order.",
+    "destination": "content",
+    "source": "plugins",
+    "code": "plugin-cycle",
+    "confidence": 93
+  },
+  {
+    "id": "plugin-config",
+    "category": "Plugins",
+    "title": "A configuration file cannot be parsed",
+    "aliases": [
+      "yaml",
+      "indentation",
+      "syntax error"
+    ],
+    "signatures": [
+      "InvalidConfigurationException",
+      "ScannerException",
+      "mapping values are not allowed here",
+      "found character that cannot start any token"
+    ],
+    "summary": "A YAML setting may have invalid indentation, quotes or punctuation.",
+    "steps": [
+      "Read the named file, line and column.",
+      "Compare that section with the matching release’s default configuration.",
+      "Restore a known good copy or correct one setting and restart."
+    ],
+    "warning": "Keep credentials private and preserve any manually edited settings.",
+    "destination": "files",
+    "source": "plugins",
+    "code": "plugin-config",
+    "confidence": 90
+  },
+  {
+    "id": "plugin-storage",
+    "category": "Plugins",
+    "title": "An extension cannot open its database",
+    "aliases": [
+      "database locked",
+      "sqlite",
+      "mysql",
+      "sql"
+    ],
+    "signatures": [
+      "SQLITE_BUSY",
+      "database is locked",
+      "Communications link failure",
+      "Unable to open database file"
+    ],
+    "summary": "A data store may be unavailable, locked or configured incorrectly.",
+    "steps": [
+      "Identify the extension and database type in the trace.",
+      "Check for a second server using the same files or an unavailable database service.",
+      "Restore connectivity or stop the duplicate normally before retrying."
+    ],
+    "warning": "Do not delete database files, lock files or journals.",
+    "destination": "console",
+    "source": "paper",
+    "code": "plugin-storage",
+    "confidence": 89
+  }
+]

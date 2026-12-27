@@ -451,7 +451,7 @@ public sealed class ManagedServerIntegrationTests : IAsyncLifetime
     [InlineData("bind-failure", "already in use")]
     [InlineData("known-startup-failure", "could not be opened")]
     [InlineData("immediate-crash", "code 7")]
-    [InlineData("conflicting-startup-failures", "already in use")]
+    [InlineData("conflicting-startup-failures", "could not bind")]
     public async Task Startup_failure_preserves_the_most_specific_evidence(string mode, string expected)
     {
         await using var server = CreateManaged(mode);
@@ -741,6 +741,27 @@ public sealed class ManagedServerIntegrationTests : IAsyncLifetime
         Assert.True((await server.StopAsync()).Success);
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task Concurrent_console_streams_are_fully_saved_in_the_daily_log()
+    {
+        Guid serverId;
+        await using (var server = CreateManaged("mixed-volume"))
+        {
+            serverId = server.Definition.Id;
+            Assert.True((await server.StartAsync()).Success);
+            Assert.Empty(server.Snapshot(0).Console);
+            Assert.True((await server.StopAsync()).Success);
+        }
+
+        var lines = Directory.EnumerateFiles(Path.Combine(paths.Logs, "Console"), $"{serverId:N}-*.log")
+            .OrderBy(path => path).SelectMany(File.ReadLines).ToArray();
+        Assert.Equal(Enumerable.Range(0, 500).Select(i => $"[stdout] output {i}"),
+            lines.Where(line => line.Contains("[stdout] output ")).Select(line => line[line.IndexOf('[')..]));
+        Assert.Equal(Enumerable.Range(0, 500).Select(i => $"[stderr] warning {i}"),
+            lines.Where(line => line.Contains("[stderr] warning ")).Select(line => line[line.IndexOf('[')..]));
+        Assert.Contains(lines, line => line.Contains("Stopping server"));
+    }
+
     [Fact(Timeout = 20_000)]
     public async Task Manual_stop_cancels_a_pending_crash_restart()
     {
@@ -982,6 +1003,43 @@ public sealed class ManagedServerIntegrationTests : IAsyncLifetime
         }
         finally { listener.Stop(); }
         Assert.True((await server.StopAsync(saveFirst: false)).Success);
+    }
+
+    [Fact(Timeout = 25_000)]
+    public async Task Crash_analysis_ignores_older_reports_and_records_the_current_heap_limit()
+    {
+        await using var server = CreateManaged("heap-crash");
+        var directory = Directory.CreateDirectory(Path.Combine(server.Definition.RootPath, "crash-reports"));
+        var stale = Path.Combine(directory.FullName, "previous.txt");
+        await File.WriteAllTextAsync(stale, "No space left on device");
+        File.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddHours(-1));
+        Assert.False((await server.StartAsync()).Success);
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (server.Snapshot().LastCrashAnalysis is null && DateTime.UtcNow < deadline)
+            await Task.Delay(50);
+        var report = Assert.IsType<CrashAnalysisReport>(server.Snapshot().LastCrashAnalysis);
+        Assert.Equal("java.memory", report.Code);
+        Assert.Equal(server.Definition.MaximumRamMb, report.HeapLimitMbAtCrash);
+        Assert.DoesNotContain(report.Evidence, entry => entry.Source == "Crash report");
+        Assert.Equal(report.ReportId, (await store.GetLatestCrashAnalysisAsync(server.Definition.Id))?.ReportId);
+    }
+
+    [Fact(Timeout = 25_000)]
+    public async Task Running_server_scan_does_not_flag_its_own_port_or_commented_eula()
+    {
+        var port = TestPortAllocator.Reserve();
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+        listener.Start();
+        var definition = Definition("normal") with { Port = port };
+        var service = new DiagnosticsService(paths, new JarInventoryService(new SafeFileService(paths), paths));
+        await File.WriteAllTextAsync(Path.Combine(definition.RootPath, "eula.txt"), "# eula=false\neula=true");
+        var running = new ServerSnapshot { Definition = definition, State = ServerState.Running, StartedAt = DateTimeOffset.Now };
+        var report = await service.AnalyzeAsync(running);
+        Assert.DoesNotContain(report, finding => finding.Code is "port.conflict" or "eula.rejected");
+        await File.WriteAllTextAsync(Path.Combine(definition.RootPath, "eula.txt"), "eula = false");
+        var stopped = await service.AnalyzeAsync(running with { State = ServerState.Stopped });
+        Assert.Contains(stopped, finding => finding.Code == "port.conflict");
+        Assert.Contains(stopped, finding => finding.Code == "eula.rejected");
     }
 
     private ManagedServer CreateManaged(string mode, int saveTimeoutSeconds = 5, int shutdownTimeoutSeconds = 5)

@@ -149,6 +149,7 @@ internal static class WebUiFixtureLauncher
             }
             catch (Exception exception)
             {
+                if (renderPath is not null || renderSetDirectory is not null) Environment.ExitCode = 1;
                 var diagnosticPath = renderPath is not null
                     ? Path.GetFullPath(renderPath) + ".error.txt"
                     : renderSetDirectory is not null
@@ -197,27 +198,48 @@ internal static class WebUiFixtureLauncher
             {
                 ("dashboard-zero", "zero", "dashboard", null, null, null, false, 1280, 820),
                 ("dashboard-several", "several", "dashboard", null, null, null, false, 1280, 820),
+                ("server-library", "several", "servers", null, null, "library", false, 1280, 820),
+                ("automation", "several", "automation", null, null, null, false, 1280, 820),
+                ("activity", "several", "activity", null, null, null, false, 1280, 820),
+                ("help", "running", "help", null, null, null, false, 1280, 820),
+                ("heap-crash", "heap-crash", "servers", "overview", null, null, false, 1280, 820),
+                ("ram-review", "heap-crash", "servers", "overview", null, null, false, 1280, 820),
+                ("crash-analysis", "heap-crash", "servers", "overview", null, null, false, 1280, 820),
+                ("scan-results", "heap-crash", "servers", "overview", null, null, false, 1280, 820),
+                ("general", "attention", "servers", "settings", null, null, false, 1280, 820),
+                ("gameplay", "running", "servers", "settings", null, null, false, 1280, 820),
+                ("resources", "running", "servers", "settings", null, null, false, 1280, 820),
                 ("overview-running", "running", "servers", "overview", null, null, false, 1280, 820),
+                ("overview-log", "running", "servers", "overview", null, null, false, 1280, 820),
+                ("datapacks", "running", "servers", "content", null, null, false, 1280, 820),
+                ("restricted-overview", "terraria", "servers", "players", null, null, false, 1100, 740),
                 ("overview-stopped", "stopped", "servers", "overview", null, null, false, 1280, 820),
                 ("health-attention", "attention", "servers", "overview", null, null, false, 1280, 820),
                 ("server-menu", "running", "servers", "overview", null, "menu", false, 1280, 820),
                 ("share", "running", "servers", "overview", null, "share", false, 1280, 820),
                 ("connectivity-local", "running", "servers", "overview", null, "connectivity-local", false, 1280, 820),
                 ("connectivity-pending", "running", "servers", "settings", null, "connectivity-pending", false, 1280, 820),
-                ("connectivity-owned", "running", "servers", "settings", null, "share-unverified", false, 1280, 820),
+                ("connectivity-owned", "running", "servers", "settings", null, "connectivity-unverified", false, 1280, 820),
                 ("connectivity-public", "running", "servers", "overview", null, "connectivity-public", false, 1280, 820),
+                ("connectivity-silent", "running", "servers", "settings", null, "connectivity-silent", false, 1280, 820),
                 ("connectivity-failure", "running", "servers", "overview", null, "connectivity-failure", false, 1280, 820),
-                ("console-wrapped", "running", "servers", "console", null, null, false, 1280, 820),
+                ("console-wrapped", "running", "servers", "console", null, "console-wrapped", false, 1280, 820),
                 ("console-unwrapped", "running", "servers", "console", null, "console-unwrapped", false, 1280, 820),
                 ("players", "running", "servers", "players", null, null, false, 1280, 820),
                 ("files", "running", "servers", "files", null, null, false, 1280, 820),
+                ("files-editor", "running", "servers", "files", null, null, false, 1280, 820),
                 ("backups", "running", "servers", "backups", null, null, false, 1280, 820),
                 ("versions", "running", "servers", "versions", null, null, false, 1280, 820),
+                ("advanced-version", "running", "servers", "versions", null, null, false, 1280, 820),
                 ("server-appearance", "running", "servers", "settings", null, null, false, 1280, 820),
                 ("icon-editor", "running", "servers", "settings", null, "icon-editor", false, 1280, 820),
                 ("motd-rich", "running", "servers", "settings", null, "motd-rich", false, 1280, 820),
                 ("motd-raw", "running", "servers", "settings", null, "motd-raw", false, 1280, 820),
                 ("global-settings", "running", "settings", null, null, null, false, 1280, 820),
+                ("settings-privacy", "running", "settings", null, null, null, false, 1280, 820),
+                ("settings-about", "running", "settings", null, null, null, false, 1280, 820),
+                ("settings-build-details", "running", "settings", null, null, null, false, 1280, 820),
+                ("settings-appearance", "running", "settings", null, null, null, false, 1280, 820),
                 ("help-center", "running", "settings", null, null, null, false, 1280, 820),
                 ("create-game", "running", "create", null, "0", null, false, 1280, 820),
                 ("create-world-upload", "running", "create", null, "4", null, false, 1280, 820),
@@ -237,6 +259,7 @@ internal static class WebUiFixtureLauncher
                 ("modpack-installed", "modpack", "servers", "content", null, null, false, 1280, 820),
                 ("create-performance", "running", "create", null, "2", null, false, 1280, 820),
                 ("create-review", "running", "create", null, "6", null, false, 1280, 820),
+                ("advanced-review", "running", "create", null, "6", null, false, 1280, 820),
                 ("plugins-installed", "plugins", "servers", "content", null, "plugins-installed", false, 1280, 820),
                 ("plugins-updates", "plugins", "servers", "content", null, "plugins-updates", false, 1280, 820),
                 ("plugin-config-simple", "plugins", "servers", "content", null, "plugins-installed", false, 1280, 820),
@@ -251,21 +274,71 @@ internal static class WebUiFixtureLauncher
                 // subsequent navigation, while still allowing the capture itself to be reviewed.
                 ("server-settings-dirty", "running", "servers", "settings", null, null, true, 1280, 820)
             };
+            // Exercise the same production WebView at the minimum host width. Keep the
+            // unsaved-changes case last so its navigation guard cannot block the review.
+            var narrow = captures.Where(item => item.Name is "dashboard-several" or "server-library" or
+                "automation" or "activity" or "global-settings" or "help" or "overview-running" or "heap-crash" or
+                "console-wrapped" or "players" or "files" or "files-editor" or "ram-review" or "backups" or "versions" or "server-appearance" or
+                "settings-privacy" or "settings-build-details" or "general" or "resources" or "connectivity-owned" or "connectivity-silent" or
+                "plugins-installed" or "modpack-installed" or "mods-installed" or "mods-browse" or "datapacks" or
+                "create-game" or "create-modpack-curseforge-many" or "create-review" or "advanced-version" or "share")
+                .Select(item => (item.Name + "-compact", item.Fixture, item.Page, item.Tab, item.Stage, item.Mode,
+                    item.Dirty, 430d, 932d));
+            var medium = captures.Where(item => item.Name is "players" or "files-editor" or "heap-crash" or
+                "plugins-installed" or "versions" or "dashboard-several" or "create-review")
+                .Select(item => (item.Name + "-medium", item.Fixture, item.Page, item.Tab, item.Stage, item.Mode,
+                    item.Dirty, 1024d, 720d));
+            captures = captures.SkipLast(1).Concat(narrow).Concat(medium).Append(captures[^1]).ToArray();
             var log = new List<string>();
+            var layout = new List<string>();
             foreach (var capture in captures)
             {
                 Width = capture.Width;
                 Height = capture.Height;
                 await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
-                var captureProvider = capture.Name.StartsWith("create-modpack-curseforge-", StringComparison.Ordinal)
+                var scenario = capture.Name.Replace("-compact", "", StringComparison.Ordinal)
+                    .Replace("-medium", "", StringComparison.Ordinal);
+                var captureProvider = scenario.StartsWith("create-modpack-curseforge-", StringComparison.Ordinal)
                     ? "CurseForge"
                     : provider;
                 await NavigateAsync(capture.Fixture, captureProvider, capture.Page, capture.Tab, capture.Stage,
-                    capture.Name is "connectivity-pending" or "connectivity-owned" ? "Connectivity"
-                        : capture.Name == "help-center" ? "Help & troubleshooting"
-                        : null,
+                    scenario switch
+                    {
+                        "connectivity-pending" or "connectivity-owned" or "connectivity-silent" => "Connectivity",
+                        "help-center" => "Help & troubleshooting",
+                        "settings-privacy" => "Privacy & diagnostics",
+                        "settings-about" or "settings-build-details" => "About",
+                        "settings-appearance" => "Appearance",
+                        "general" => "General",
+                        "resources" => "Resources",
+                        "gameplay" => "Gameplay",
+                        _ => null
+                    },
                     capture.Mode, capture.Dirty).ConfigureAwait(true);
-                if (capture.Name == "files-editor")
+                var control = scenario switch
+                {
+                    "ram-review" => "Review RAM change",
+                    "crash-analysis" => "View analysis",
+                    "scan-results" => "Run diagnostics",
+                    "advanced-version" => "Advanced version details",
+                    "advanced-review" => "Advanced launch details",
+                    "overview-log" => "Show latest messages",
+                    "settings-build-details" => "Build details",
+                    _ => null
+                };
+                if (control is not null)
+                {
+                    var clicked = false;
+                    for (var attempt = 0; attempt < 40 && !clicked; attempt++)
+                    {
+                        await Task.Delay(100).ConfigureAwait(true);
+                        var result = await browser.CoreWebView2.ExecuteScriptAsync(
+                            $"(() => {{ const b = [...document.querySelectorAll('button:enabled,summary')].find(e => e.textContent.trim() === '{control}'); b?.click(); return !!b; }})()").ConfigureAwait(true);
+                        clicked = result == "true";
+                    }
+                    if (!clicked) throw new InvalidOperationException($"Missing review control in {capture.Name}.");
+                }
+                if (scenario == "files-editor")
                 {
                     await Task.Delay(250).ConfigureAwait(true);
                     _ = await browser.CoreWebView2.ExecuteScriptAsync(
@@ -281,7 +354,7 @@ internal static class WebUiFixtureLauncher
                         _ = await browser.CoreWebView2.ExecuteScriptAsync(
                             "[...document.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Raw')?.click()").ConfigureAwait(true);
                 }
-                if (capture.Name == "mods-browse")
+                if (scenario == "mods-browse")
                 {
                     await Task.Delay(200).ConfigureAwait(true);
                     _ = await browser.CoreWebView2.ExecuteScriptAsync(
@@ -356,12 +429,45 @@ internal static class WebUiFixtureLauncher
                     }
                 }
                 await Task.Delay(250).ConfigureAwait(true);
+                // Decorative truncation, visually hidden table headings and intentionally
+                // unwrapped console rows have different overflow contracts than controls.
+                var overflow = await browser.CoreWebView2.ExecuteScriptAsync("""
+                    (() => {
+                      const findings = [];
+                      for (const e of document.querySelectorAll('main *, aside *, [role="dialog"] *, [role="alertdialog"] *')) {
+                        if (!(e instanceof HTMLElement) || e.clientWidth < 4 || e.closest('[hidden]')) continue;
+                        const style = getComputedStyle(e);
+                        if (e.closest('thead') && getComputedStyle(e.closest('thead')).clipPath !== 'none') continue;
+                        if (e.tagName === 'TH' && e.innerText.trim() && e.clientHeight > 56)
+                          findings.push(['wrapped heading', e.tagName, e.clientWidth, e.clientHeight]);
+                        if (e.scrollWidth > e.clientWidth + 2 && !e.matches('input,textarea,select,pre') &&
+                            !e.querySelector(':scope > [data-wrap="false"]') && style.textOverflow !== 'ellipsis' &&
+                            !['scroll','auto'].includes(style.overflowX))
+                          findings.push([e.tagName, e.className.split(' ')[0], e.clientWidth, e.scrollWidth]);
+                        if (!e.matches('button,summary,select,input')) continue;
+                        const bounds = e.getBoundingClientRect();
+                        for (let p = e.parentElement; p; p = p.parentElement) {
+                          const overflow = getComputedStyle(p).overflowX;
+                          if (overflow === 'scroll' || overflow === 'auto') break;
+                          if (overflow !== 'hidden' && overflow !== 'clip') continue;
+                          const clip = p.getBoundingClientRect();
+                          if (bounds.left < clip.left - 2 || bounds.right > clip.right + 2) {
+                            findings.push(['clipped control', e.tagName, p.className.split(' ')[0]]);
+                            break;
+                          }
+                        }
+                      }
+                      return findings.slice(0,16);
+                    })()
+                    """).ConfigureAwait(true);
+                if (overflow != "[]") layout.Add($"{capture.Name}\t{overflow}");
                 var path = Path.Combine(directory, capture.Name + ".png");
                 await using var stream = File.Create(path);
                 await browser.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream).ConfigureAwait(true);
                 log.Add($"{capture.Name}\t{capture.Width}x{capture.Height}\t{new FileInfo(path).Length}");
             }
             File.WriteAllLines(Path.Combine(directory, "capture-set.log"), log);
+            File.WriteAllLines(Path.Combine(directory, "layout-overflow.log"), layout);
         }
 
         private static void Configure(CoreWebView2 core)

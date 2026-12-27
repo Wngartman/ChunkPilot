@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2 - 2026-12-27
+
+- Added searchable offline help, local server checks and crash analysis with suggested next steps. When the evidence points to a Java memory limit, review the proposed RAM change before applying it.
+- Updated the dashboard, server pages and setup flow. Advanced details stay out of the way until needed. Settings search, activity filters and compact layouts make common tasks easier to reach.
+- Improved automatic router discovery on networks that filter multicast and on routers with several advertised services. Connection setup now explains failed checks, shows cleanup problems and offers alternatives for shared connections.
+- Scoped router approval to the current server and port. Discovery stays read-only. Switching servers or changing the port clears pending approval.
+- Fixed repeat saves in the file editor, preserved line endings and kept unsaved edits when a file changed on disk.
+- Reduced repeated log and metadata work. Mod diagnostics use loader metadata to distinguish real mod IDs from filenames.
+- CurseForge uses your own approved API key. The optional hosted integration remains disabled in this build.
+
 ## 1.0.1 - 2026-09-15
 
 ### Reliability and interface polish

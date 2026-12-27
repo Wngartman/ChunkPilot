@@ -32,6 +32,7 @@ public sealed record CrashAnalysisReport
     public DateTimeOffset AnalyzedAt { get; init; } = DateTimeOffset.UtcNow;
     public int? ExitCode { get; init; }
     public string Code { get; init; } = "unknown";
+    public int? HeapLimitMbAtCrash { get; init; }
     public string Title { get; init; } = "ChunkPilot could not determine the cause";
     public string Summary { get; init; } = "The process exited unexpectedly, but the bounded local evidence does not identify one reliable cause.";
     public CrashConfidence Confidence { get; init; } = CrashConfidence.Unknown;
@@ -51,6 +52,7 @@ public sealed record CrashAnalysisInput
     public Guid ServerId { get; init; }
     public int? ExitCode { get; init; }
     public int? ConfiguredPort { get; init; }
+    public int? HeapLimitMb { get; init; }
     public bool ReachedReadiness { get; init; }
     public string ServerIdentity { get; init; } = "";
     public string RuntimeIdentity { get; init; } = "";
@@ -60,7 +62,7 @@ public sealed record CrashAnalysisInput
 
 /// <summary>
 /// Correlates deterministic troubleshooting rules across distinct bounded evidence sources. A
-/// single regular-expression match is never labelled Confirmed.
+/// single matching log phrase is never labelled Confirmed.
 /// </summary>
 public static class CrashAnalysisService
 {
@@ -79,7 +81,8 @@ public static class CrashAnalysisService
             .Select(item => new
             {
                 item.Source,
-                Report = TroubleshootingService.Analyze(item.Text, input.ConfiguredPort)
+                Report = TroubleshootingService.AnalyzeText(item.Text, input.ConfiguredPort, crash: true,
+                    reachedReadiness: input.ReachedReadiness)
             })
             .ToArray();
         var ranked = sourceMatches
@@ -101,7 +104,7 @@ public static class CrashAnalysisService
                     })
                     .ToArray()
             })
-            .OrderByDescending(item => item.Sources.Length)
+            .OrderByDescending(item => item.Best.Confidence + Math.Min(3, item.Sources.Length - 1))
             .ThenByDescending(item => item.Best.Confidence)
             .ThenBy(item => item.Best.Title, StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault();
@@ -126,6 +129,8 @@ public static class CrashAnalysisService
                 RuntimeIdentity = SecretRedactor.Redact(input.RuntimeIdentity),
                 ActiveOperation = input.ActiveOperation,
                 Evidence = fallback,
+                RecommendedSteps = ["Open the console and find the first error before shutdown.",
+                    "Check what changed since the last successful start. Test a copy before changing the world."],
                 SafeActions = SafeActions
             };
         }
@@ -140,6 +145,7 @@ public static class CrashAnalysisService
             ServerId = input.ServerId,
             ExitCode = input.ExitCode,
             Code = ranked.Code,
+            HeapLimitMbAtCrash = input.HeapLimitMb,
             Title = ranked.Best.Title,
             Summary = ranked.Best.Summary,
             Confidence = confidence,

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Search, ServerOff } from './Icons';
+import { Check, Search, ServerOff, X } from './Icons';
 import styles from './Primitives.module.css';
 
 export function Button({ variant = 'secondary', icon, className = '', children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'subtle'; icon?: ReactNode }) {
@@ -179,8 +179,14 @@ export function Sparkline({ values, color = 'var(--cp-accent)' }: { values: numb
 }
 
 const dialogControls = (element: HTMLElement | null) => Array.from(element?.querySelectorAll<HTMLElement>(
-  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
-) ?? []).filter(control => !control.closest('[hidden], [aria-hidden="true"], [inert]'));
+  'summary, button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+) ?? []).filter(control => {
+  if (control.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
+  for (let node = control.parentElement; node && node !== element; node = node.parentElement) {
+    if (node instanceof HTMLDetailsElement && !node.open && !node.querySelector(':scope > summary')?.contains(control)) return false;
+  }
+  return true;
+});
 
 function useDialogFocus(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLElement>(null);
@@ -219,7 +225,11 @@ export function Dialog({ open, title, children, footer, wide = false, onClose }:
   if (!open) return null;
   return createPortal(<div className={styles.dialogBackdrop} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={dialogRef} className={`${styles.dialog} ${wide ? styles.dialogWide : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={trapDialogFocus}>
-      <h2 id={titleId}>{title}</h2><div className={styles.dialogBody}>{children}</div>
+      <header className={styles.dialogHeading}>
+        <h2 id={titleId}>{title}</h2>
+        <IconButton label={`Close ${title}`} onClick={onClose}><X size={16} /></IconButton>
+      </header>
+      <div className={styles.dialogBody}>{children}</div>
       {footer && <div className={styles.dialogActions}>{footer}</div>}
     </section>
   </div>, document.body);

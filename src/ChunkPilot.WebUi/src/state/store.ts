@@ -32,6 +32,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   applySnapshot: snapshot => set(state => {
     if (state.snapshot && snapshot.revision < state.snapshot.revision) return state;
     const selectedId = snapshot.selectedServerId;
+    if (snapshot.workspace && snapshot.workspace.serverId !== selectedId) return state;
     if (selectedId && snapshot.workspace?.state === 'Loading' &&
         state.cachedPresentationServerId === selectedId && state.snapshot?.selectedServerId === selectedId) {
       const cached = state.snapshot;
@@ -53,13 +54,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
       };
     }
 
-    const serverSnapshots = new Map(state.serverSnapshots);
     if (selectedId && snapshot.workspace?.state === 'Ready') {
+      const serverSnapshots = new Map(state.serverSnapshots);
       serverSnapshots.delete(selectedId);
       serverSnapshots.set(selectedId, snapshot);
       while (serverSnapshots.size > 8) serverSnapshots.delete(serverSnapshots.keys().next().value!);
+      return { snapshot, serverSnapshots, cachedPresentationServerId: null };
     }
-    return { snapshot, serverSnapshots, cachedPresentationServerId: null };
+    return { snapshot, cachedPresentationServerId: null };
   }),
   prepareServerSelection: serverId => set(state => {
     const current = state.snapshot;
@@ -118,7 +120,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
       if (method === 'snapshot.selectServer') {
         const snapshot = result as Partial<WebUiSnapshot> | null;
         if (!snapshot || !Array.isArray(snapshot.servers) || !Number.isFinite(snapshot.revision) ||
-            (snapshot.selectedServerId !== null && typeof snapshot.selectedServerId !== 'string'))
+            (snapshot.selectedServerId !== null && typeof snapshot.selectedServerId !== 'string') ||
+            (snapshot.workspace && snapshot.workspace.serverId !== snapshot.selectedServerId))
           throw new Error('Server details could not be loaded. Try selecting the server again.');
         get().applySnapshot(snapshot as WebUiSnapshot);
       }

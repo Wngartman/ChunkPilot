@@ -116,7 +116,7 @@ public sealed class SchedulerWorker
 
                 var blockers = UpdatePolicy.ValidateAutomaticInstall(check, preferences).ToList();
                 var managed = supervisor.Get(definition.Id);
-                var snapshot = managed.Snapshot();
+                var snapshot = managed.Snapshot(consoleLines: 0);
                 if (managed.State == ServerState.Running && snapshot.OnlinePlayers is not 0)
                     blockers.Add(snapshot.OnlinePlayers is null
                         ? "Player status is unknown; unattended update skipped."

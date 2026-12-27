@@ -24,8 +24,8 @@ From clean public `main`:
 
 ```powershell
 .\scripts\publish-release.ps1 `
-    -Version 1.0.1 `
-    -PreviousRelease v1.0.0
+    -Version 1.0.2 `
+    -PreviousRelease v1.0.1
 ```
 
 Use `PreviousRelease` to test the actual prior installer without changing that stable release's
@@ -65,10 +65,10 @@ The Release workflow:
 
 ## Public assets
 
-- `ChunkPilot-Setup-v1.0.1.exe`
-- `ChunkPilot-Portable-v1.0.1-win-x64.zip`
+- `ChunkPilot-Setup-v1.0.2.exe`
+- `ChunkPilot-Portable-v1.0.2-win-x64.zip`
 - `SHA256SUMS.txt`
-- `ChunkPilot-Release-Metadata-v1.0.1.zip`
+- `ChunkPilot-Release-Metadata-v1.0.2.zip`
 
 The metadata ZIP contains `ChunkPilot-SBOM.spdx.json`, `THIRD-PARTY-NOTICES.txt`, `build-manifest.json`, and `provenance.json`.
 

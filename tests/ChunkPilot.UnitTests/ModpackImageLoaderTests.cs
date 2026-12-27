@@ -2,9 +2,7 @@ using System.Net;
 using System.Net.Http;
 using ChunkPilot.App.WebUi;
 using ChunkPilot.Core;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
+using System.Drawing;
 
 namespace ChunkPilot.UnitTests;
 
@@ -295,22 +293,20 @@ public sealed class ModpackImageLoaderTests
     [Fact]
     public async Task Animated_catalog_artwork_decodes_only_one_preview_frame()
     {
-        using var animated = new Image<Rgba32>(24, 24, new Rgba32(45, 60, 90, 255));
-        using var second = new Image<Rgba32>(24, 24, new Rgba32(90, 60, 45, 255));
-        animated.Frames.AddFrame(second.Frames.RootFrame);
-        using var encoded = new MemoryStream();
-        animated.Save(encoded, new PngEncoder());
-        using var decodedInput = Image.Load(encoded.ToArray());
-        Assert.Equal(2, decodedInput.Frames.Count);
-        using var client = new HttpClient(new AsyncHandler((_, _) => Task.FromResult(Response(encoded.ToArray()))));
+        // Two-frame APNG, a red pixel followed by a blue pixel. acTL declares two frames.
+        var encoded = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAABAAAAAQAAAAAAAAAAAAEAAgAAVGxhaAAAAA1JREFUeJxj+M/A8B8ABQAB/4mZPR0AAAAaZmNUTAAAAAEAAAABAAAAAQAAAAAAAAAAAAEAAgAAzx+LvAAAABFmZEFUAAAAAnicY2Bg+P8fAAMCAf/1e6XXAAAAAElFTkSuQmCC");
+        Assert.Equal(2, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(encoded.AsSpan(41, 4)));
+        using var client = new HttpClient(new AsyncHandler((_, _) => Task.FromResult(Response(encoded))));
         using var loader = new ModpackImageLoader(client);
 
         var result = await loader.LoadAsync(CatalogProvider.Modrinth,
             new Uri("https://cdn.modrinth.com/data/animated/icon.png"), CancellationToken.None);
 
         Assert.NotNull(result);
-        using var preview = Image.Load(Convert.FromBase64String(result[(result.IndexOf(',') + 1)..]));
-        Assert.Single(preview.Frames);
+        var preview = ImageFixture.Read(Convert.FromBase64String(result[(result.IndexOf(',') + 1)..]));
+        var frame = Assert.Single(preview.Frames);
+        Assert.True(ImageFixture.Pixel(frame, 0, 0).R > 220);
     }
 
     private static void UpdateMaximum(ref int maximum, int candidate)
@@ -327,10 +323,7 @@ public sealed class ModpackImageLoaderTests
 
     private static byte[] Png(int width, int height)
     {
-        using var image = new Image<Rgba32>(width, height, new Rgba32(45, 60, 90, 255));
-        using var output = new MemoryStream();
-        image.Save(output, new PngEncoder());
-        return output.ToArray();
+        return ImageFixture.Encode(width, height, Color.FromArgb(45, 60, 90));
     }
 
     private static HttpResponseMessage Response(byte[] body)

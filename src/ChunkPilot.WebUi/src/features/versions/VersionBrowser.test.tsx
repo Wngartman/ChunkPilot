@@ -71,6 +71,17 @@ describe('Minecraft version browser', () => {
     expect(screen.getAllByRole('option')).toHaveLength(2);
   });
 
+  it('finds an exact Alpha ID outside the current filter and explains the server label', () => {
+    const alpha = { ...option('a1.2.6', 'Unavailable', 'Alpha', false), historicalServerId: 'a0.2.8' };
+    const onChange = vi.fn();
+    render(<VersionBrowser catalog={{ ...catalog, versions: [alpha] }} value="" onChange={onChange}
+      allowUnavailableSelection={item => !!item.historicalServerId} />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'a1.2.6' } });
+    fireEvent.click(screen.getByRole('option', { name: /Bring JAR/ }));
+    expect(onChange).toHaveBeenCalledWith(alpha);
+    expect(screen.getByText(/own server a0\.2\.8 JAR/)).toBeTruthy();
+  });
+
   it('allows an explicitly reviewed historical version to enter the native artifact flow', () => {
     const selected = vi.fn();
     const historical = {

@@ -242,6 +242,11 @@ if (mode == "terraria")
     }
     return 0;
 }
+if (mode == "heap-crash")
+{
+    Console.Error.WriteLine("java.lang.OutOfMemoryError: Java heap space");
+    return 1;
+}
 if (mode == "immediate-crash")
 {
     Console.Error.WriteLine("Simulated startup crash");
@@ -278,6 +283,14 @@ if (mode == "high-volume")
 {
     for (var index = 0; index < 10_000; index++)
         Console.WriteLine($"[Server thread/INFO]: generated line {index}");
+}
+if (mode == "mixed-volume")
+{
+    for (var index = 0; index < 500; index++)
+    {
+        Console.WriteLine($"output {index}");
+        Console.Error.WriteLine($"warning {index}");
+    }
 }
 if (mode == "delayed-readiness")
     await Task.Delay(TimeSpan.FromSeconds(6));

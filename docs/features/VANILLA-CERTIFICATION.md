@@ -76,11 +76,23 @@ campaign used verified managed Java 8, 16, 17, 21, or 25 as required, a unique l
 - ledger wall-clock span 22 hours 32 minutes 57 seconds, including the PC restart and idle/resume
   intervals; this is not continuous CPU time.
 
-Production support is now 1 Recommended, 95 Verified, 737 Experimental, and 74 Unavailable.
+The August campaign recorded 1 Recommended, 95 Verified, 737 Experimental, and 74 Unavailable.
 `Recommended` is the exactly certified latest stable release. Other exactly passed stable releases
 are `Verified`; development builds remain risk-labelled `Experimental` even when they passed exact
-runtime certification. `Unavailable` now means either no official server artifact or one of the seven
+runtime certification. At that time `Unavailable` meant either no official server artifact or one of the seven
 specific exact runtime failures above.
+
+## December 27, 2026 stable releases
+
+The refreshed catalog contained 105 stable releases through 26.4.1. All 99 with official server
+downloads started on loopback, generated a world, reported exact player counts, shut down cleanly
+and passed cleanup. The status checks used the modern protocol on 86 releases, the extended
+server-list ping on ten releases from 1.4.2 through 1.6.4 and the simple ping on three older releases.
+The extended checks passed after correcting the order of protocol selection.
+
+For the six releases without official downloads, versions 1.0 through 1.2.4, a separate managed test
+used supplied dedicated-server JARs. See [historical servers](HISTORICAL-SERVERS.md) for the
+Alpha and Beta results. The December run did not repeat the snapshot campaign or test sign-in.
 
 ## Promoted runtime evidence
 
