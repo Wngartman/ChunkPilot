@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0d16">
+  <title>ChunkPilot — Minecraft Java server manager for Windows</title>
+  <meta name="description" content="Host a Minecraft Java server on your Windows PC. Manage modpacks, players, backups and updates with ChunkPilot. Free to download.">
+  <link rel="canonical" href="https://wngartman.github.io/ChunkPilot/">
+  <meta property="og:title" content="ChunkPilot — Your world. Your server.">
+  <meta property="og:description" content="Host Minecraft Java Edition from your Windows PC. Bring a world or start one with friends.">
+  <meta property="og:image" content="https://wngartman.github.io/ChunkPilot/assets/lake.webp">
+  <link rel="icon" type="image/png" href="assets/mark.png">
+  <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="versions.js" defer></script>
+  <script src="site.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="wrap bar">
+      <a href="#top" class="brand"><img src="assets/mark.png" width="36" height="36" alt="">ChunkPilot</a>
+      <nav id="navigation" aria-label="Main">
+        <a href="#tour">App tour</a><a href="#features">Features</a><a href="#start">Getting started</a><a href="#faq">FAQ</a><a href="#support">Support</a>
+      </nav>
+      <div class="tools">
+        <a class="repo" href="https://github.com/Wngartman/ChunkPilot" aria-label="ChunkPilot on GitHub"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" fill="currentColor" d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.6.1.8-.25.8-.56V20.7c-3.25.7-3.94-1.38-3.94-1.38-.54-1.35-1.3-1.71-1.3-1.71-1.06-.73.09-.71.09-.71 1.18.08 1.8 1.2 1.8 1.2 1.04 1.79 2.75 1.28 3.41.98.11-.76.41-1.28.75-1.57-2.6-.3-5.33-1.3-5.33-5.78 0-1.28.46-2.33 1.2-3.15-.12-.29-.52-1.48.12-3.1 0 0 .98-.31 3.22 1.21a11.2 11.2 0 0 1 5.86 0C17.22 5.17 18.2 5.5 18.2 5.5c.64 1.6.23 2.8.11 3.1.75.8 1.2 1.85 1.2 3.14 0 4.49-2.73 5.48-5.34 5.77.42.37.8 1.08.8 2.18v3.15c0 .32.21.67.81.56A11.7 11.7 0 0 0 12 .6Z"/></svg><span>GitHub</span></a>
+        <a href="https://github.com/Wngartman/ChunkPilot/releases/download/v1.0.2/ChunkPilot-Setup-v1.0.2.exe" class="button small"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Download</a>
+        <button id="menu" aria-controls="navigation" aria-expanded="false" aria-label="Menu"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" id="download" aria-labelledby="hero-title">
+      <img class="lake" fetchpriority="high" src="assets/lake.webp" alt="">
+      <div class="wrap">
+        <div class="intro">
+          <p class="label"><span class="light"></span>Minecraft Java Edition</p>
+          <h1 id="hero-title">Your world.<br><span>Your server.</span></h1>
+          <p class="lead">Host a Minecraft server on your Windows PC. Bring a world, pick a modpack and invite your friends.</p>
+          <div class="actions">
+          <a class="button primary" href="https://github.com/Wngartman/ChunkPilot/releases/download/v1.0.2/ChunkPilot-Setup-v1.0.2.exe"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M2 3.5 10.5 2v9H2zm10.2-1.7L22 .4V11h-9.8zM2 12.6h8.5V22L2 20.5zm10.2 0H22v11l-9.8-1.4z"/></svg>Download for Windows</a>
+          <a class="button secondary" href="https://github.com/Wngartman/ChunkPilot/releases/download/v1.0.2/ChunkPilot-Portable-v1.0.2-win-x64.zip"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h6l2 3h8q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V5q0-2 2-2Zm10 3v2m2 0v2m-2 0v2m2 0v2m-2 1h2v2h-2z"/></svg>Portable ZIP</a>
+        </div>
+          <div class="meta"><a href="https://github.com/Wngartman/ChunkPilot/releases/tag/v1.0.2">v1.0.2</a><span>Windows 10 &amp; 11 · x64</span><span>Free download</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="tour wrap" id="tour" aria-labelledby="tour-title">
+      <div class="head"><div><p class="label">App tour</p><h2 id="tour-title">Inside ChunkPilot</h2></div>
+        <p id="caption" aria-live="polite">Check CPU, memory and who’s playing before you join.</p>
+      </div>
+      <div class="tabs" aria-label="App screenshots" role="group">
+        <a href="assets/overview-running.png" data-caption="Check CPU, memory and who’s playing before you join." aria-current="true" title="Overview"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l4-9 4 18 4-9h4"/></svg>Overview</a>
+        <a href="assets/dashboard-several.png" data-caption="See every server on this PC and jump straight into a world." aria-current="false" title="Servers"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.5M7 17.5h.5"/></svg>Servers</a>
+        <a href="assets/modpack-installed.png" data-caption="See the installed release and what belongs to the pack." aria-current="false" title="Modpacks"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5"/></svg>Modpacks</a>
+        <a href="assets/players.png" data-caption="Manage the whitelist, operators and bans for each server." aria-current="false" title="Players"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.6"/><path d="M2 20v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 5a3.5 3.5 0 0 1 0 7m2 2c2 .6 4 2 4 6"/></svg>Players</a>
+        <a href="assets/backups.png" data-caption="Check saved worlds and choose a restore point." aria-current="false" title="Backups"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3.8 5v6q0 7 8.2 11 8.2-4 8.2-11V5L12 2Zm-4 10 2.8 2.8L16 9"/></svg>Backups</a>
+        <a href="assets/heap-crash.png" data-caption="Review the cause of a crash and a suggested fix." aria-current="false" title="Diagnostics"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 6 6-6 6m9 0h8"/></svg>Diagnostics</a>
+      </div>
+      <figure class="frame">
+        <a id="enlarge" href="assets/overview-running.png" aria-label="Enlarge app screenshot">
+          <img id="shot" width="1280" height="820" src="assets/overview-running.png" alt="ChunkPilot overview with a sample server">
+          <span class="expand"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></span>
+        </a>
+      </figure>
+      <dialog aria-label="Full-size ChunkPilot screenshot">
+        <form method="dialog"><button aria-label="Close screenshot" autofocus><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M6 18 18 6"/></svg></button></form>
+        <img id="large-shot" alt="">
+      </dialog>
+    </section>
+    <section id="features" class="band">
+      <div class="wrap block">
+        <p class="label">Features</p>
+        <h2>From first spawn to game night</h2>
+        <div class="features">
+          <article><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm-9 5 9 5 9-5m-9 5v10M7.5 4.5l9 5V13"/></svg><h3>Bring your world</h3><p>Start fresh, import a folder or ZIP, or add a server you already run. Pick the game version and let ChunkPilot manage Java.</p></article>
+          <article><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5"/></svg><h3>Choose your pack</h3><p>Browse Modrinth, connect CurseForge with a personal API key, or import a server pack or .mrpack. Manage plugins, mods and datapacks on supported servers.</p></article>
+          <article><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.6"/><path d="M2 20v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 5a3.5 3.5 0 0 1 0 7m2 2c2 .6 4 2 4 6"/></svg><h3>Invite your crew</h3><p>Copy the right address for your network. Check the firewall and try automatic port forwarding on compatible routers. Manage who can join.</p></article>
+          <article><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 6 6-6 6m9 0h8"/></svg><h3>Run the server</h3><p>Follow the live console, send commands, edit configuration files and see CPU and memory use. Set the RAM limit for each server.</p></article>
+          <article><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg><h3>Schedule the routine</h3><p>Set up recurring tasks for backups, restarts and console commands. Check activity to see what ran and when.</p></article>
+          <article><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3.8 5v6q0 7 8.2 11 8.2-4 8.2-11V5L12 2Zm-4 10 2.8 2.8L16 9"/></svg><h3>Recover a world</h3><p>Verify backups, restore a save or roll back a version change. Get crash analysis and suggested fixes from local logs.</p></article>
+        </div>
+        <div class="flavors"><strong>Server software</strong><span>Vanilla</span><span>Paper</span><span>Fabric</span><span>Quilt</span><span>Forge</span><span>NeoForge</span></div>
+        <section id="versions" class="versions" aria-labelledby="version-title" hidden>
+          <div>
+            <h3 id="version-title">Can I host my version?</h3>
+            <p>Vanilla Java Edition · Tested with ChunkPilot 1.0.2</p>
+          </div>
+          <div class="picker">
+            <label for="version">Minecraft version</label>
+            <input type="text" id="version" list="versions-list" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="48" placeholder="Try 1.21.1 or Alpha 1.2.6">
+            <datalist id="versions-list"></datalist>
+          </div>
+          <div role="status" aria-live="polite" aria-atomic="true">
+            <strong id="match-title"></strong>
+            <p id="match-detail"></p>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section class="wrap block start" id="start">
+      <div>
+        <p class="label">Getting started</p>
+        <h2>Host your first world</h2>
+        <a class="link" href="https://github.com/Wngartman/ChunkPilot#quick-start">Read the guide <svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+      </div>
+      <ol>
+        <li><h3>Choose a server</h3><p>Install ChunkPilot and select <strong>Create server</strong>. Choose Vanilla, a loader or a modpack.</p></li>
+        <li><h3>Set up the world</h3><p>Start fresh or select a world folder or ZIP. Review memory and access settings, then read and accept the Minecraft EULA to continue.</p></li>
+        <li><h3>Start and share</h3><p>Start the server. Open <strong>Share</strong> and send the right join address to your friends. Keep your PC awake while you play.</p></li>
+      </ol>
+    </section>
+    <section id="faq" class="band">
+      <div class="wrap block faq">
+        <div><p class="label">FAQ</p><h2>Before you play</h2></div>
+        <div class="questions">
+          <details><summary>What do I need to run it?</summary><p>A 64-bit Windows 10 PC (1809 or newer) or Windows 11, disk space for your world and backups, and enough RAM for the server. ChunkPilot manages Java. Players need a compatible Minecraft Java Edition client. You’ll need Internet access for downloads.</p></details>
+          <details><summary>Installer or portable ZIP?</summary><p>The installer sets up ChunkPilot for your Windows account and can install WebView2 if needed. For the portable build, extract the entire ZIP before running <code>ChunkPilot.exe</code>. Both builds are unsigned, so Windows may show a SmartScreen warning. You can check the download against the <a href="https://github.com/Wngartman/ChunkPilot/releases/download/v1.0.2/SHA256SUMS.txt">published SHA-256 hashes</a>.</p></details>
+          <details><summary>Can friends join from outside my home?</summary><p>Yes, if your connection supports it. Choose <strong>Share</strong> to see addresses and connection checks. ChunkPilot can request a port mapping with your approval on routers that support UPnP, NAT-PMP or PCP. Shared public IPs and some routers can prevent inbound access. A private network is another option. <a href="https://github.com/Wngartman/ChunkPilot/blob/main/docs/operations/NETWORKING.md">Connection guide</a></p></details>
+          <details><summary>Can I play Alpha or Beta?</summary><p>Choose Vanilla and search for the exact version. <a href="#versions">Check a version</a> here first. If you see <strong>Bring JAR</strong>, you’ll need your own dedicated-server file. Some early clients have no multiplayer server, and player authentication may no longer work. Keep legacy servers private and use a separate world. <a href="https://github.com/Wngartman/ChunkPilot/blob/main/docs/features/HISTORICAL-SERVERS.md">Historical versions</a></p></details>
+          <details><summary>Does CurseForge need an API key?</summary><p>Yes. In this release, add your own approved key in <strong>Settings → Set up CurseForge</strong>. Windows protects the key locally. Provider and author download limits apply. Modrinth and local archive imports work without a CurseForge key.</p></details>
+          <details><summary>Where does my world live?</summary><p>On your PC. The server runs while the host computer is awake and the server is running. ChunkPilot doesn’t require an account or collect telemetry. Searches, downloads and enabled update checks contact external services. <a href="https://github.com/Wngartman/ChunkPilot#data-and-privacy">Data and privacy</a></p></details>
+        </div>
+      </div>
+    </section>
+    <section class="wrap block support" id="support">
+      <div><p class="label">Community</p><h2>Support ChunkPilot</h2><p>Star the project or tell us what happened when something went wrong.</p></div>
+      <div class="support-links">
+        <a href="https://github.com/Wngartman/ChunkPilot"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 3 6.3 7 1-5 5 1.2 6.9L12 18l-6.2 3.2L7 14.3l-5-5 7-1z"/></svg>Star on GitHub <svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+        <a href="https://github.com/Wngartman/ChunkPilot/issues"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" fill="currentColor" d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.6.1.8-.25.8-.56V20.7c-3.25.7-3.94-1.38-3.94-1.38-.54-1.35-1.3-1.71-1.3-1.71-1.06-.73.09-.71.09-.71 1.18.08 1.8 1.2 1.8 1.2 1.04 1.79 2.75 1.28 3.41.98.11-.76.41-1.28.75-1.57-2.6-.3-5.33-1.3-5.33-5.78 0-1.28.46-2.33 1.2-3.15-.12-.29-.52-1.48.12-3.1 0 0 .98-.31 3.22 1.21a11.2 11.2 0 0 1 5.86 0C17.22 5.17 18.2 5.5 18.2 5.5c.64 1.6.23 2.8.11 3.1.75.8 1.2 1.85 1.2 3.14 0 4.49-2.73 5.48-5.34 5.77.42.37.8 1.08.8 2.18v3.15c0 .32.21.67.81.56A11.7 11.7 0 0 0 12 .6Z"/></svg>Report an issue <svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+        <span><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21 3.7 12.5C-1.7 6.8 6.2-1 12 5.5 17.8-1 25.7 6.8 20.3 12.5Z"/></svg>Patreon <small>Coming soon</small></span>
+      </div>
+    </section>
+    <section class="outro">
+      <div class="wrap">
+        <h2>Ready to play?</h2>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/Wngartman/ChunkPilot/releases/download/v1.0.2/ChunkPilot-Setup-v1.0.2.exe"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M2 3.5 10.5 2v9H2zm10.2-1.7L22 .4V11h-9.8zM2 12.6h8.5V22L2 20.5zm10.2 0H22v11l-9.8-1.4z"/></svg>Download for Windows</a>
+          <a class="button secondary" href="https://github.com/Wngartman/ChunkPilot/releases/download/v1.0.2/ChunkPilot-Portable-v1.0.2-win-x64.zip"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h6l2 3h8q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V5q0-2 2-2Zm10 3v2m2 0v2m-2 0v2m2 0v2m-2 1h2v2h-2z"/></svg>Portable ZIP</a>
+        </div>
+        <a class="link" href="https://github.com/Wngartman/ChunkPilot/releases">All releases and checksums <svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <div><a href="#top" class="brand"><img src="assets/mark.png" width="36" height="36" alt="">ChunkPilot</a><p>Independent project. Not affiliated with Mojang or Microsoft.</p></div>
+    <div class="footer-links"><a href="https://github.com/Wngartman/ChunkPilot">GitHub</a><a href="https://github.com/Wngartman/ChunkPilot/releases">Releases</a><a href="https://github.com/Wngartman/ChunkPilot#data-and-privacy">Privacy</a><a href="#top">Back to top ↑</a></div>
+  </footer>
+</body>
+</html>
